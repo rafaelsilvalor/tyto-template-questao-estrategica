@@ -24,33 +24,45 @@ import {
   imageValue,
   numberValue,
   frame,
-  image,
   lineBreak,
-  rect,
   run,
   runsOf,
   solid,
-  text,
-  vector,
 } from '@tyto/core/template';
 import { drawLogo, oneInk, sealOf, signatureOf } from '@tyto/house-style';
 import {
+  DEFAULT_METRICS,
   ORPHAN_LIMITS,
+  anchorOf,
+  arrowShape,
   at,
+  barePicture,
   block,
+  buttonRow,
+  capOffset,
+  capText,
+  fitSizes,
+  fittedColumn,
+  framedPicture,
   highlightsFromValues,
-  imageHeight,
+  icon,
   keepTogether,
   labelOf,
   lines,
   plain,
-  reportOrphan,
+  plainRuns,
   reportOverflow,
   richTextOfPlain,
+  roleOf as slideRole,
+  rule,
   sealed,
-  settle,
-  spaceByWeight,
+  signatureLine,
+  slideCounter,
+  slideRichLines,
+  slotRichLines,
+  slotText,
   table,
+  trimmed,
 } from '@tyto/template-kit';
 
 import type {
@@ -62,7 +74,20 @@ import type {
   TextRun,
 } from '@tyto/core';
 import type { NodeDraft, TextDraft } from '@tyto/core/template';
-import type { HighlightSpec, TableRow, TableStyle } from '@tyto/template-kit';
+import type {
+  Block,
+  Button,
+  ButtonStyle,
+  ColumnExtra,
+  ColumnPiece,
+  ColumnStack,
+  ColumnTuning,
+  HighlightSpec,
+  Icon,
+  RoleSpec,
+  TableRow,
+  TableStyle,
+} from '@tyto/template-kit';
 
 /* -------------------------------------------------------------------------- the words -- */
 
@@ -232,20 +257,13 @@ export function marksOnDeep(context: TemplateContext, colors: MarkColors): Highl
 }
 
 /**
- * CircularXX's vertical metrics, in em, from its `OS/2` table and the same in every weight: a
- * line of height `lineHeight` puts the content area in its middle, so the capitals start this
- * far below the line's top (measured on concursos-abertos against its reference art).
+ * CircularXX's cap height, in em, from the kit's metrics (its `OS/2` table, the same in every
+ * weight): a block of lines is measured from its first capitals to its last baseline.
  */
-const ASCENT = 0.75;
-const DESCENT = 0.25;
-const CAP_HEIGHT = 0.709;
-
-function capOffset(size: number, lineHeight: number): number {
-  return size * ((lineHeight - (ASCENT + DESCENT)) / 2 + (ASCENT - CAP_HEIGHT));
-}
+const CAP_HEIGHT = DEFAULT_METRICS.capHeight;
 
 export const SLIDE_WIDTH = 1080;
-/** The top of the arrows and the numbers at every slide's foot. */
+/** The top of the arrows at every slide's foot, which stay put when a seal lifts the rest. */
 const FOOTER_TOP = 1259;
 /** A glyph's advance, in em, for when nothing can be measured (a test, CI without the face). */
 const ESTIMATED_ADVANCE = 0.5;
@@ -254,46 +272,47 @@ const ESTIMATED_ADVANCE = 0.5;
 
 export type Role = 'capa' | 'enunciado' | 'resposta' | 'fecho';
 
-type Adjustments = TemplateContext['adjustments'];
-
-/** The role a slide's own marks give it, or `undefined` for an unmarked one. */
-function markedRole(adjustments: Adjustments): Role | undefined {
-  if (adjustments['capa'] === true) return 'capa';
-  if (adjustments['resposta'] === true) return 'resposta';
-  if (adjustments['fecho'] === true) return 'fecho';
-  return undefined;
-}
+/**
+ * Which slide a `::lamina` is, read by the kit's `roleOf`: the brief marks every one but the
+ * statement. A bare `{continua}` goes on from the slide before, so after an answer it is still
+ * the answer (TYTO-679), walking back past other bare continuations (Tyto ADR 0203). Only an
+ * answer carries on this way; after a cover or a sign-off it is a statement.
+ */
+export const ROLES: RoleSpec<Exclude<Role, 'enunciado'>, 'enunciado'> = {
+  roles: ['capa', 'resposta', 'fecho'],
+  default: 'enunciado',
+  continuation: { flag: 'continua', carries: ['resposta'] },
+};
 
 /**
- * Which slide this `::lamina` is: the brief marks every one but the statement.
- *
- * A bare `{continua}` goes on from the slide before, so after an answer it is still the answer
- * (TYTO-679): it walks back through the slides before it (`context.artworks`, Tyto ADR 0203)
- * past other bare continuations to the first one that says what it is. Only an answer carries
- * on this way; a continued cover or sign-off does not exist, so after one it is a statement,
- * as it is after an unmarked statement.
+ * The cover's picture, full bleed: the kit's bare picture held at the page's own shape and
+ * covering it, as voce-conhece draws its cover (TYTO-897).
  */
-export function roleOf(context: TemplateContext): Role {
-  const own = markedRole(context.adjustments);
-  if (own !== undefined) return own;
-  if (context.adjustments['continua'] !== true) return 'enunciado';
-  const before = context.artworks?.slice(0, context.artwork.index).reverse() ?? [];
-  for (const { adjustments } of before) {
-    const role = markedRole(adjustments);
-    if (role !== undefined) return role === 'resposta' ? 'resposta' : 'enunciado';
-    if (adjustments['continua'] !== true) return 'enunciado';
-  }
-  return 'enunciado';
+export function coverPicture(
+  asset: AssetRef,
+  size: { readonly w: number; readonly h: number },
+): NodeDraft {
+  const shape = size.w / size.h;
+  return at(
+    0,
+    0,
+    barePicture(
+      asset,
+      { width: size.w, height: size.h },
+      { widest: shape, tallest: shape, fit: 'cover' },
+      { name: 'fundo' },
+    ),
+  );
 }
 
 export const build: TemplateBuild = (context: TemplateContext) => {
   const ink: Ink = (name) => colorValue(context, name, COLOR_DEFAULTS[name as ColorName]);
-  const role = roleOf(context);
+  const role = slideRole(context, ROLES).role;
   const last = context.artwork.index === context.artwork.count - 1;
   // The house's seal, the brief's `selo`, glued to the last slide's foot (TYTO-201): the
-  // numbers and the signature rise by its band and keep their distance to the foot.
+  // numbers and the signature stand on the page above it and keep their distance to its foot.
   const page = sealed(context.size, sealOf(context));
-  const lift = context.size.h - page.size.h;
+  const foot = page.size.h;
 
   if (role === 'capa') {
     // The brief's `fundo` wins; else the configuration's `cover-background` (TYTO-518), so a
@@ -307,11 +326,9 @@ export const build: TemplateBuild = (context: TemplateContext) => {
       idPrefix: context.idPrefix,
       background: solid(ink('deep')),
       children: [
-        ...(picture === undefined
-          ? []
-          : [image({ name: 'fundo', asset: picture, size: context.size, fit: 'cover' })]),
+        ...(picture === undefined ? [] : [coverPicture(picture, context.size)]),
         at(80, 72, drawLogo(context.brand, 62, oneInk(ink('on-deep')))),
-        ...cover(context, ink, last, lift),
+        ...cover(context, ink, last, foot),
         ...page.seal,
       ],
     });
@@ -319,10 +336,10 @@ export const build: TemplateBuild = (context: TemplateContext) => {
 
   const body =
     role === 'resposta'
-      ? answer(context, ink, lift, HOUSE)
+      ? answer(context, ink, foot, HOUSE)
       : role === 'fecho'
         ? signOff(context, ink)
-        : statement(context, ink, lift, HOUSE);
+        : statement(context, ink, foot, HOUSE);
   return frame({
     format: context.format,
     size: context.size,
@@ -332,13 +349,13 @@ export const build: TemplateBuild = (context: TemplateContext) => {
       at(80, 48, drawLogo(context.brand, 79, oneInk(ink('title-ink')))),
       ...body,
       slideNumber(context, {
-        capTop: 1261 - lift,
+        capTop: foot - 89,
         current: ink('title-ink'),
         total: ink('title-ink'),
       }),
       ...(last
         ? []
-        : [arrow({ x: 877, y: FOOTER_TOP, w: 151, h: 28, shaft: 7.5 }, ink('title-ink'))]),
+        : [nextArrow({ x: 877, y: FOOTER_TOP, w: 151, h: 28, shaft: 7.5 }, ink('title-ink'))]),
       ...page.seal,
     ],
   });
@@ -346,7 +363,7 @@ export const build: TemplateBuild = (context: TemplateContext) => {
 
 /* --------------------------------------------------------------------------- the cover -- */
 
-function cover(context: TemplateContext, ink: Ink, last: boolean, lift: number): NodeDraft[] {
+function cover(context: TemplateContext, ink: Ink, last: boolean, foot: number): NodeDraft[] {
   return [
     richTextAt(
       context,
@@ -362,18 +379,13 @@ function cover(context: TemplateContext, ink: Ink, last: boolean, lift: number):
       },
       DEEP_MARK_COLORS,
     ),
-    rect({
-      name: 'regua',
-      size: { w: 919, h: 10 },
-      fill: solid(ink('accent')),
-      transform: { x: 81, y: 388 },
-    }),
-    examLines(context, ink('on-deep'), lift),
-    slideNumber(context, { capTop: 1162 - lift, current: ink('accent'), total: ink('on-deep') }),
+    at(81, 388, ruleBlock(919, 10, ink('accent'))),
+    examLines(context, ink('on-deep'), foot),
+    slideNumber(context, { capTop: foot - 188, current: ink('accent'), total: ink('on-deep') }),
     ...(last
       ? []
       : [
-          textAt('arraste', SWIPE, {
+          wordsAt('arraste', SWIPE, {
             x: 677,
             capTop: 1167,
             size: 25,
@@ -381,18 +393,19 @@ function cover(context: TemplateContext, ink: Ink, last: boolean, lift: number):
             color: ink('on-deep'),
             letterSpacing: 0.5,
           }),
-          arrow({ x: 912, y: 1164, w: 76, h: 26, shaft: 7 }, ink('on-deep')),
+          nextArrow({ x: 912, y: 1164, w: 76, h: 26, shaft: 7 }, ink('on-deep')),
         ]),
-    textAt('assinatura', signatureOf(context.brand), {
-      x: 0,
-      capTop: 1277 - lift,
-      size: 14.58,
-      weight: REGULAR,
-      color: ink('on-deep'),
-      width: SLIDE_WIDTH,
-      align: 'center',
-      letterSpacing: 6.42,
-    }),
+    atCapitals(
+      signatureLine(
+        signatureOf(context.brand),
+        { width: SLIDE_WIDTH, height: Infinity },
+        { font: FACE, weight: REGULAR, color: ink('on-deep') },
+        { size: 14.58, letterSpacing: 6.42, lineHeight: 1, align: 'center' },
+        { name: 'assinatura' },
+      ),
+      0,
+      foot - 73,
+    ),
   ];
 }
 
@@ -402,8 +415,8 @@ export interface ExamLook {
   readonly capTop: number;
   readonly lineHeight: number;
   readonly width: number;
-  /** Where their room ends, before the seal lifts it. */
-  readonly bottom: number;
+  /** Where their room ends, as a distance up from the page's foot (above a seal, if any). */
+  readonly fromFoot: number;
   readonly weight: number;
   readonly estimatedAdvance: number;
   /** Letter spacing, in em of the size the lines are set at. */
@@ -418,8 +431,8 @@ const EXAM = {
   lineHeight: 129 / 93.28,
   /** The reference's widest exam line is 898 px: a few pixels past it, no more. */
   width: 903,
-  /** 80 px over the slide's number. */
-  bottom: 1162 - 80,
+  /** 80 px over the slide's number, whose capitals stand 188 px over the foot. */
+  fromFoot: 188 + 80,
   /** A capital's advance, in em, for when nothing can be measured (a test, CI without the face). */
   estimatedAdvance: 0.6,
   weight: BOLD,
@@ -436,7 +449,7 @@ const EXAM = {
 export function examLines(
   context: TemplateContext,
   color: string,
-  lift: number,
+  pageFoot: number,
   exam: ExamLook = EXAM,
   numbers: Readonly<Record<'exam-floor' | 'exam-ceiling', number>> = NUMBER_DEFAULTS,
   deep: MarkColors = DEEP_MARK_COLORS,
@@ -444,16 +457,14 @@ export function examLines(
   const rich = slideRichLines(context).map(trimmed);
   const written = rich.map((line) => plain(line));
   const floor = numberValue(context, 'exam-floor', numbers['exam-floor']);
-  const ceiling = Math.max(floor, numberValue(context, 'exam-ceiling', numbers['exam-ceiling']));
-  const bottom = exam.bottom - lift;
-  const draft = (size: number) =>
-    richTextAt(
+  const ceiling = numberValue(context, 'exam-ceiling', numbers['exam-ceiling']);
+  const bottom = pageFoot - exam.fromFoot;
+  const blockAt = (size: number): Block =>
+    richBlock(
       context,
       'prova',
       rich,
       {
-        x: exam.x,
-        capTop: exam.capTop,
         size,
         weight: exam.weight,
         color,
@@ -463,8 +474,9 @@ export function examLines(
       },
       deep,
     );
+  const draw = (size: number): NodeDraft => atCapitals(blockAt(size), exam.x, exam.capTop);
   const layout = (size: number): { readonly lines: number; readonly width: number } => {
-    const node = draft(size);
+    const node = blockAt(size).draft;
     const measured = node.kind === 'text' ? context.measure(node) : undefined;
     if (measured !== undefined) return measured;
     const widest = Math.max(0, ...written.map((line) => [...line].length));
@@ -473,8 +485,8 @@ export function examLines(
   const foot = (size: number, lines: number) =>
     exam.capTop + (lines - 1) * size * exam.lineHeight + size * CAP_HEIGHT;
 
-  const sizes: number[] = [];
-  for (let size = Math.floor(ceiling); size >= floor; size -= 1) sizes.push(size);
+  // Every whole pixel from the ceiling down to the floor, as the kit's fitted texts try them.
+  const sizes = fitSizes({ floor, ceiling, start: 'whole', floorLast: 'on-step' });
   const fits = (size: number, keepLines: boolean) => {
     const laid = layout(size);
     return (
@@ -484,9 +496,9 @@ export function examLines(
     );
   };
   const chosen = sizes.find((size) => fits(size, true)) ?? sizes.find((size) => fits(size, false));
-  if (chosen !== undefined) return draft(chosen);
+  if (chosen !== undefined) return draw(chosen);
   reportOverflow(context.report, foot(floor, layout(floor).lines), bottom);
-  return draft(floor);
+  return draw(floor);
 }
 
 /* ----------------------------------------------------------------------- the statement -- */
@@ -626,31 +638,12 @@ export function optionsOf(lines: readonly (RichText | string)[]): Option[] {
   return options;
 }
 
-/** A rich line without the spaces at either end, its highlights kept. */
-export function trimmed(line: RichText): RichText {
-  const edge = (inlines: RichText, side: 'start' | 'end'): RichText => {
-    const index = side === 'start' ? 0 : inlines.length - 1;
-    const inline = inlines[index];
-    if (inline === undefined || inline.kind === 'break') return inlines;
-    const replaced =
-      inline.kind === 'text'
-        ? { ...inline, value: side === 'start' ? inline.value.trimStart() : inline.value.trimEnd() }
-        : { ...inline, children: edge(inline.children, side) };
-    const copy = [...inlines];
-    // A text the trim emptied goes, so no empty run is drawn at the line's edge.
-    if (replaced.kind === 'text' && replaced.value === '') copy.splice(index, 1);
-    else copy[index] = replaced;
-    return copy;
-  };
-  return edge(edge(line, 'start'), 'end');
-}
-
 type StatementBlock = 'label' | 'body' | 'picture' | 'options';
 
 export function statement(
   context: TemplateContext,
   ink: Ink,
-  lift: number,
+  pageFoot: number,
   shared: Look,
 ): NodeDraft[] {
   const look = shared.statement;
@@ -660,37 +653,29 @@ export function statement(
   const label = look.label;
 
   /** The slide's blocks at one tuning: the label, then what the slide wrote, in its order. */
-  const stackAt = (tuning: Tuning): Stacked => {
+  const stackAt = (tuning: ColumnTuning): ColumnStack => {
     const size = tuning.size;
     // The options, their letters and their pitch are the reference's, in proportion to its 40 px.
     const scale = size / look.bodySize;
     const optionSize = look.optionSize * scale;
-    const pieces: Piece[] = [];
+    const pieces: ColumnPiece[] = [];
     const weights: number[] = [];
-    const extras: Extra[] = [];
+    const extras: ColumnExtra[] = [];
     let above: StatementBlock | undefined;
     let text: TextDraft | undefined;
     let bodies = 0;
     let optionCount = 0;
-    const add = (kind: StatementBlock, piece: Piece): void => {
+    const add = (kind: StatementBlock, piece: ColumnPiece): void => {
       weights.push(statementGap(look.gaps, above, kind));
       pieces.push(piece);
       above = kind;
     };
 
     if (!continued && label !== undefined) {
-      add(
-        'label',
-        linesPiece(1, label.size, 1, (capTop) => [
-          textAt('rotulo', label.words, {
-            x: look.x,
-            capTop,
-            size: label.size,
-            weight: label.weight,
-            color: ink(label.ink),
-          }),
-        ]),
-      );
+      const words = capBlock('rotulo', plainRuns(label.words, labelStyle(label, ink)), {
+        size: label.size,
+      });
+      add('label', linesPiece(words, 1, label.size, 1, look.x));
     }
     for (const segment of segments) {
       if (segment.kind === 'picture') {
@@ -702,36 +687,25 @@ export function statement(
         // The first run of statement is the text the slide is fitted by; a run after a picture
         // follows its size and is read for an orphan by a break or letter spacing, as an option.
         bodies += 1;
-        // The number now: the draft is drawn again later, when `bodies` has counted on.
-        const number = bodies;
-        const main = number === 1;
+        const main = bodies === 1;
         const extra = extras.length;
         const style = { font: FACE, size, weight: look.bodyWeight, color: ink(look.bodyInk) };
-        const draftAt = (capTop: number): TextDraft =>
-          redrawn(
-            richAt(
-              main ? 'enunciado' : `enunciado-${number}`,
-              segment.lines,
-              style,
-              {
-                x: look.x,
-                capTop,
-                lineHeight: look.bodyLineHeight,
-                width: look.bodyWidth,
-                letterSpacing: main ? tuning.letterSpacing : (tuning.extras[extra] ?? 0),
-              },
-              runsOptions(context, shared),
-            ),
-            main ? tuning.runs : tuning.extraRuns?.[extra],
-          );
-        const draft = draftAt(0);
+        const words = capBlock(
+          main ? 'enunciado' : `enunciado-${bodies}`,
+          (main ? tuning.runs : tuning.extraRuns?.[extra]) ??
+            richRuns(segment.lines, style, runsOptions(context, shared)),
+          {
+            size,
+            lineHeight: look.bodyLineHeight,
+            width: look.bodyWidth,
+            letterSpacing: main ? tuning.letterSpacing : (tuning.extras[extra] ?? 0),
+          },
+          context.measure,
+        );
+        const draft = words.draft as TextDraft;
         if (main) text = draft;
         else extras.push({ text: draft, size });
-        const count = lineCount(context, draft, segment.lines, size, look.bodyWidth);
-        add(
-          'body',
-          linesPiece(count, size, look.bodyLineHeight, (capTop) => [draftAt(capTop)]),
-        );
+        add('body', linesPiece(words, undefined, size, look.bodyLineHeight, look.x));
       } else {
         const first = optionCount;
         optionCount += segment.options.length;
@@ -755,7 +729,7 @@ export function statement(
     return { pieces, weights, ...(text === undefined ? {} : { text }), extras };
   };
 
-  return fitStack(context, 'statement', stackAt, shared.room.bottom - lift, shared);
+  return fitColumn(context, 'statement', stackAt, pageFoot - shared.room.fromFoot, shared);
 }
 
 /**
@@ -774,12 +748,12 @@ function optionsPiece(
   options: readonly Option[],
   first: number,
   optionSize: number,
-  tuning: Tuning,
-  extras: Extra[],
+  tuning: ColumnTuning,
+  extras: ColumnExtra[],
   ink: Ink,
   look: StatementLook,
   marked: RunsOptions,
-): Piece {
+): ColumnPiece {
   const scale = optionSize / look.optionSize;
   const textX = look.optionX + (look.optionTextX - look.optionX) * scale;
   const width = look.optionWidth - (textX - look.optionTextX);
@@ -790,29 +764,26 @@ function optionsPiece(
     weight: look.optionWeight,
     color: ink(look.bodyInk),
   };
-  const wordsAt = (index: number, capTop: number, x = textX, w = width): TextDraft =>
-    redrawn(
-      richAt(
-        `alternativa-${first + index + 1}`,
-        options[index]?.words ?? [],
-        style,
-        {
-          x,
-          capTop,
-          lineHeight: look.optionLineHeight,
-          width: w,
-          letterSpacing: tuning.extras[offset + index] ?? 0,
-        },
-        marked,
-      ),
-      tuning.extraRuns?.[offset + index],
+  const wordsIn = (index: number, w: number): Block =>
+    capBlock(
+      `alternativa-${first + index + 1}`,
+      tuning.extraRuns?.[offset + index] ?? richRuns(options[index]?.words ?? [], style, marked),
+      {
+        size: optionSize,
+        lineHeight: look.optionLineHeight,
+        width: w,
+        letterSpacing: tuning.extras[offset + index] ?? 0,
+      },
+      context.measure,
     );
-  const counts = options.map((option, index) => {
-    const words = wordsAt(index, 0);
-    extras.push({ text: words, size: optionSize });
-    return lineCount(context, words, option.words, optionSize, width);
+  const counts = options.map((_option, index) => {
+    const words = wordsIn(index, width);
+    extras.push({ text: words.draft as TextDraft, size: optionSize });
+    return lineCount(words, optionSize, look.optionLineHeight);
   });
   const leading = optionSize * look.optionLineHeight;
+  // The table places boxes and each option is placed by its capitals: the capitals' place in
+  // the option's first line.
   const capInLine = capOffset(optionSize, look.optionLineHeight);
   const letterWidth = textX - look.optionX;
   const layout: TableStyle = {
@@ -836,18 +807,20 @@ function optionsPiece(
           block(
             cell,
             leading,
-            textAt(`letra-${first + index + 1}`, option.letter, {
-              x: 0,
-              capTop: capInLine,
-              size: optionSize,
-              weight: look.letterWeight,
-              color: ink(look.letterInk),
-              lineHeight: look.optionLineHeight,
-            }),
+            capBlock(
+              `letra-${first + index + 1}`,
+              plainRuns(option.letter, {
+                font: FACE,
+                size: optionSize,
+                weight: look.letterWeight,
+                color: ink(look.letterInk),
+              }),
+              { size: optionSize, lineHeight: look.optionLineHeight },
+            ).draft,
           ),
       },
       {
-        draw: (cell) => block(cell, counts[index]! * leading, wordsAt(index, capInLine, 0, cell)),
+        draw: (cell) => block(cell, counts[index]! * leading, wordsIn(index, cell).draft),
       },
     ],
   }));
@@ -935,8 +908,8 @@ export type StackNumbers = Readonly<
 export interface Look {
   readonly statement: StatementLook;
   readonly answer: AnswerLook;
-  /** The middle slides' room: its top, and its foot before the seal lifts it. */
-  readonly room: { readonly top: number; readonly bottom: number };
+  /** The middle slides' room: its top, and its foot as a distance up from the page's foot. */
+  readonly room: { readonly top: number; readonly fromFoot: number };
   readonly numbers: StackNumbers;
   /** What `**…**` and the `{cor:…}` marks look like, before the configuration's values. */
   readonly highlights: HighlightSpec;
@@ -945,150 +918,68 @@ export interface Look {
   readonly frameFill: string;
 }
 
-/** A block of a middle slide: how tall it is, and its nodes once its top is known. */
-interface Piece {
-  readonly height: number;
-  readonly place: (top: number) => NodeDraft[];
-}
-
-/** A text read for an orphan at the fitted size by letter spacing alone, and its size. */
-interface Extra {
-  readonly text: TextDraft;
-  readonly size: number;
-}
-
-/** A middle slide at one tuning. */
-interface Stacked {
-  readonly pieces: readonly Piece[];
-  /** One more than the pieces: over the first, between each pair, under the last. */
-  readonly weights: readonly number[];
-  /** The text the slide is fitted by, read for an orphan by size and letter spacing. */
-  readonly text?: TextDraft;
-  /** The texts that follow its size (the options), each read for an orphan by spacing alone. */
-  readonly extras: readonly Extra[];
-}
-
-/** The size the slide's words are set at, their letter spacing and each extra's, in px. */
-interface Tuning {
-  readonly size: number;
-  readonly letterSpacing: number;
-  readonly extras: readonly number[];
-  /** The text's runs as the kit rebroke them (Tyto TYTO-521), drawn instead of its own. */
-  readonly runs?: readonly TextRun[];
-  /** Each extra's rebroken runs, the same way. */
-  readonly extraRuns?: readonly (readonly TextRun[] | undefined)[];
-}
-
 /**
  * A middle slide set at the largest size between the `<name>-floor` and `<name>-ceiling`
  * values at which every gap is at least its weight times `gap-floor`: short words grow to fill
  * the slide and long ones shrink (the maintainer, 2026-10-30), and the gaps with them. Then no
  * paragraph is left ending on one word, within the `orphan-*` limits, and a word that cannot
  * be cleared is reported (Tyto ADR 0167). When not even the floor fits, the floor, reported as
- * an overflow.
+ * an overflow. The kit's `fittedColumn` (TYTO-889), trying every whole pixel from the ceiling
+ * down, as this template always has.
  */
-function fitStack(
+function fitColumn(
   context: TemplateContext,
   name: 'statement' | 'explanation',
-  stackAt: (tuning: Tuning) => Stacked,
+  stackAt: (tuning: ColumnTuning) => ColumnStack,
   bottom: number,
   look: Look,
 ): NodeDraft[] {
   const defaults = look.numbers;
-  const floor = numberValue(context, `${name}-floor`, defaults[`${name}-floor`]);
-  const ceiling = Math.max(
-    floor,
-    numberValue(context, `${name}-ceiling`, defaults[`${name}-ceiling`]),
+  const column = fittedColumn(
+    stackAt,
+    { width: SLIDE_WIDTH, top: look.room.top, bottom },
+    {
+      floor: numberValue(context, `${name}-floor`, defaults[`${name}-floor`]),
+      ceiling: numberValue(context, `${name}-ceiling`, defaults[`${name}-ceiling`]),
+      start: 'whole',
+      floorLast: 'on-step',
+      gapFloor: numberValue(context, 'gap-floor', defaults['gap-floor']),
+      orphanShrink: numberValue(context, 'orphan-shrink', defaults['orphan-shrink']),
+      orphanTracking: numberValue(context, 'orphan-tracking', defaults['orphan-tracking']),
+    },
+    { measure: context.measure, report: context.report },
   );
-  const gapFloor = numberValue(context, 'gap-floor', defaults['gap-floor']);
-  const limits = {
-    shrink: numberValue(context, 'orphan-shrink', defaults['orphan-shrink']),
-    tracking: numberValue(context, 'orphan-tracking', defaults['orphan-tracking']),
-  };
-  const arrange = (tuning: Tuning) => {
-    const stacked = stackAt(tuning);
-    const heights = stacked.pieces.map((piece) => piece.height);
-    const spaced = spaceByWeight({ top: look.room.top, bottom, heights, weights: stacked.weights });
-    return { stacked, spaced, fits: spaced.unit >= gapFloor };
-  };
-  const plainAt = (size: number): Tuning => ({ size, letterSpacing: 0, extras: [] });
-
-  let fitted: number | undefined;
-  for (let size = Math.floor(ceiling); size >= floor && fitted === undefined; size -= 1) {
-    if (arrange(plainAt(size)).fits) fitted = size;
-  }
-  if (fitted === undefined) {
-    const arranged = arrange(plainAt(floor));
-    const weight = arranged.stacked.weights.reduce((sum, each) => sum + each, 0);
-    context.report({
-      code: 'W_TEMPLATE_OVERFLOW',
-      overflow: (gapFloor - arranged.spaced.unit) * weight,
-    });
-    return drawn(arranged.stacked, arranged.spaced.tops, look.room.top);
-  }
-
-  // The text first, by a break one word earlier, letter spacing and size (Tyto TYTO-521);
-  // then each option at that size by a break or its letter spacing alone, since the options
-  // follow the statement's size.
-  let tuning = plainAt(fitted);
-  const orphans: string[] = [];
-  const main = arrange(tuning).stacked.text;
-  if (main !== undefined) {
-    const settled = settle({
-      size: fitted,
-      measure: context.measure,
-      limits,
-      layout: (setting) => {
-        const tried = { ...setting, extras: [] };
-        const arranged = arrange(tried);
-        return { text: arranged.stacked.text ?? main, fits: arranged.fits, laid: tried };
-      },
-    });
-    tuning = settled.laid;
-    if (settled.orphan !== undefined) orphans.push(settled.orphan);
-  }
-  for (const [index, extra] of arrange(tuning).stacked.extras.entries()) {
-    const settled = settle({
-      size: extra.size,
-      measure: context.measure,
-      limits: { shrink: 0, tracking: limits.tracking },
-      layout: (setting) => {
-        const spacing = [...tuning.extras];
-        spacing[index] = setting.letterSpacing;
-        const rebroken = [...(tuning.extraRuns ?? [])];
-        rebroken[index] = setting.runs;
-        const tried = { ...tuning, extras: spacing, extraRuns: rebroken };
-        const arranged = arrange(tried);
-        const read = arranged.stacked.extras[index]?.text ?? extra.text;
-        return { text: read, fits: arranged.fits, laid: tried };
-      },
-    });
-    tuning = settled.laid;
-    if (settled.orphan !== undefined) orphans.push(settled.orphan);
-  }
-  for (const word of orphans) reportOrphan(context.report, word);
-  const arranged = arrange(tuning);
-  return drawn(arranged.stacked, arranged.spaced.tops, look.room.top);
+  return [at(0, 0, column)];
 }
 
-function drawn(stacked: Stacked, tops: readonly number[], top: number): NodeDraft[] {
-  return stacked.pieces.flatMap((piece, index) => piece.place(tops[index] ?? top));
-}
-
-/** Lines of text as a block, from the first line's capitals to the last line's baseline. */
+/**
+ * A text block as a piece of a middle slide, from its first line's capitals to its last line's
+ * baseline, placed at `x` by its capitals. `count` lines when given, else the block's own.
+ */
 function linesPiece(
-  count: number,
+  words: Block,
+  count: number | undefined,
   size: number,
   lineHeight: number,
-  place: (capTop: number) => NodeDraft[],
-): Piece {
-  return { height: (count - 1) * size * lineHeight + size * CAP_HEIGHT, place };
+  x: number,
+): ColumnPiece {
+  const lines = count ?? lineCount(words, size, lineHeight);
+  return {
+    height: (lines - 1) * size * lineHeight + size * CAP_HEIGHT,
+    place: (capTop) => [atCapitals(words, x, capTop)],
+  };
 }
 
-/** The framed image as a block, from its frame's top. */
+/** How many lines a `capText` block holds: its line boxes, one at least. */
+function lineCount(words: Block, size: number, lineHeight: number): number {
+  return Math.max(1, Math.round(words.height / (size * lineHeight)));
+}
+
 /**
  * A picture as a block, from its top: framed at `x`, or, with `{sem-quadro}`, alone at the
- * words' own left edge and width (`text`), as voce-conhece sets its pictures.
+ * words' own left edge and width (`text`), as voce-conhece sets its pictures. On whole pixels:
+ * at a fractional y the frame's antialiased edges meet on one row and the paper shows through
+ * as a light seam (measured, TYTO-608).
  */
 function picturePiece(
   picture: Picture,
@@ -1096,18 +987,29 @@ function picturePiece(
   ink: Ink,
   look: Look,
   text: { readonly x: number; readonly w: number },
-): Piece {
-  if (picture.bare) {
-    const height = bareImage(picture, { x: text.x, y: 0 }, text.w).foot;
-    return {
-      height,
-      place: (y) => bareImage(picture, { x: text.x, y: Math.round(y) }, text.w).nodes,
-    };
-  }
-  const height = framedImage(picture, { x, y: 0 }, ink, look).foot;
-  // On whole pixels: at a fractional y the border's and the corner's antialiased edges meet on
-  // one row and the paper shows through as a light seam (measured, TYTO-608).
-  return { height, place: (y) => framedImage(picture, { x, y: Math.round(y) }, ink, look).nodes };
+): ColumnPiece {
+  const shape = {
+    widest: FRAME_SHAPES.widest,
+    tallest: FRAME_SHAPES.tallest,
+    fallback: picture.written,
+  };
+  const drawn = picture.bare
+    ? barePicture(picture.asset, { width: text.w, height: Infinity }, shape, { name: 'imagem' })
+    : framedPicture(
+        picture.asset,
+        { width: FRAME.w, height: Infinity },
+        {
+          border: solid(ink(look.frameInk)),
+          paper: solid(ink(look.frameFill)),
+          shadow: SHADOW.color,
+        },
+        { ...shape, ...FRAME_PARAMETERS },
+        {
+          names: { frame: 'moldura', paper: 'fundo-imagem', image: 'imagem', outline: 'contorno' },
+        },
+      );
+  const left = picture.bare ? text.x : x;
+  return { height: drawn.height, place: (y) => [at(left, Math.round(y), drawn)] };
 }
 
 /** The image's frame: where it stands, how wide, and its gap to the words over and under it. */
@@ -1203,102 +1105,6 @@ function slideParts(context: TemplateContext): Part[] {
 }
 
 /**
- * An image in the reference's frame, measured on it: a 4 px border in the title's ink on the
- * top, the right and the foot, a 29 px bar down the left, and the white area's two left corners
- * rounded where they meet the bar. The frame is as tall as the picture's own shape makes it at
- * the frame's width (Tyto ADR 0158), or as the slide's `{proporcao}` when the host could not
- * measure it, held between `FRAME_SHAPES`, and the image is fitted whole inside.
- *
- * The border, the bar and the rounding are one outline drawn over the image (`frameOutline`), so
- * a photo that fills the area is cut to the same corners the white area has. `moldura` under it
- * only casts the shadow.
- */
-function framedImage(
-  picture: Picture,
-  at: { readonly x: number; readonly y: number },
-  ink: Ink,
-  look: Look,
-): { readonly nodes: NodeDraft[]; readonly foot: number } {
-  const width = FRAME.w - FRAME.side - FRAME.border;
-  const natural = imageHeight(picture.asset, width, width / picture.written);
-  const clamped = Math.min(
-    width / FRAME_SHAPES.tallest,
-    Math.max(width / FRAME_SHAPES.widest, natural),
-  );
-  const size = { w: width, h: Math.round(clamped) };
-  // A picture whose own shape the frame takes covers it, losing under a pixel to the rounding;
-  // `contain` would leave half a pixel of paper down each side, a light seam (TYTO-608). Only a
-  // picture held between the shapes is fitted whole, with paper around it.
-  const fit = clamped === natural ? 'cover' : 'contain';
-  const height = size.h + 2 * FRAME.border;
-  const inside = { x: at.x + FRAME.side, y: at.y + FRAME.border };
-  return {
-    nodes: [
-      rect({
-        name: 'moldura',
-        size: { w: FRAME.w, h: height },
-        fill: solid(ink(look.frameInk)),
-        effects: [SHADOW],
-        transform: { x: at.x, y: at.y },
-      }),
-      rect({ name: 'fundo-imagem', size, fill: solid(ink(look.frameFill)), transform: inside }),
-      image({ name: 'imagem', asset: picture.asset, size, fit, transform: inside }),
-      vector({
-        name: 'contorno',
-        geometry: { kind: 'path', d: frameOutline({ w: FRAME.w, h: height }), fillRule: 'evenodd' },
-        size: { w: FRAME.w, h: height },
-        fill: solid(ink(look.frameInk)),
-        transform: { x: at.x, y: at.y },
-      }),
-    ],
-    foot: at.y + height,
-  };
-}
-
-/**
- * The frame's ink as one shape, in the frame's own coordinates: the whole frame less the white
- * area, whose two left corners are rounded by `FRAME.radius`. One shape, so the border, the bar
- * and the corners share their edges: drawn as separate pieces over the paper, each piece was
- * blended on its own where an edge fell inside a pixel, and at a fractional scale (a preview, a
- * 125 % screen) a light seam showed along the corners (measured 2026-11-04).
- */
-export function frameOutline(size: { readonly w: number; readonly h: number }): string {
-  const r = FRAME.radius;
-  const left = FRAME.side;
-  const right = size.w - FRAME.border;
-  const top = FRAME.border;
-  const foot = size.h - FRAME.border;
-  return [
-    `M0 0H${size.w}V${size.h}H0Z`,
-    `M${left + r} ${top}H${right}V${foot}H${left + r}`,
-    `A${r} ${r} 0 0 1 ${left} ${foot - r}V${top + r}A${r} ${r} 0 0 1 ${left + r} ${top}Z`,
-  ].join('');
-}
-
-/**
- * A picture with no frame (`{sem-quadro}`, TYTO-608): the image alone, `width` wide (the
- * words') and as tall as its own shape makes it, held between `FRAME_SHAPES`. No border, bar,
- * corners, shadow or paper behind it.
- */
-function bareImage(
-  picture: Picture,
-  at: { readonly x: number; readonly y: number },
-  width: number,
-): { readonly nodes: NodeDraft[]; readonly foot: number } {
-  const natural = imageHeight(picture.asset, width, width / picture.written);
-  const clamped = Math.min(
-    width / FRAME_SHAPES.tallest,
-    Math.max(width / FRAME_SHAPES.widest, natural),
-  );
-  const size = { w: width, h: Math.round(clamped) };
-  const fit = clamped === natural ? 'cover' : 'contain';
-  return {
-    nodes: [image({ name: 'imagem', asset: picture.asset, size, fit, transform: at })],
-    foot: at.y + size.h,
-  };
-}
-
-/**
  * The frame's shadow, measured on the reference: under the frame it holds 16 % dark for 10 px
  * and is gone 50 px down; beside it, it fades out within 18 px; it starts about 40 px in from
  * the left and casts nothing above. The frame casts it, `spread` 20 px narrower on every side:
@@ -1312,6 +1118,17 @@ const SHADOW = {
   blur: 12,
   spread: -20,
   color: { r: 0, g: 0, b: 0, a: 0.16 },
+} as const;
+
+/** The frame and its shadow as the kit's `framedPicture` takes them (TYTO-625). */
+const FRAME_PARAMETERS = {
+  border: FRAME.border,
+  side: FRAME.side,
+  radius: FRAME.radius,
+  shadowX: SHADOW.x,
+  shadowY: SHADOW.y,
+  shadowBlur: SHADOW.blur,
+  shadowSpread: SHADOW.spread,
 } as const;
 
 /* -------------------------------------------------------------------------- the answer -- */
@@ -1375,7 +1192,8 @@ const ANSWER = {
 const HOUSE: Look = {
   statement: STATEMENT,
   answer: ANSWER,
-  room: { top: ROOM_TOP, bottom: FOOTER_TOP },
+  /** The room ends at the arrows' top, 91 px over the foot. */
+  room: { top: ROOM_TOP, fromFoot: 1350 - FOOTER_TOP },
   numbers: NUMBER_DEFAULTS,
   highlights: HIGHLIGHTS,
   frameInk: 'title-ink',
@@ -1398,7 +1216,7 @@ function answerGap(
 export function answer(
   context: TemplateContext,
   ink: Ink,
-  lift: number,
+  pageFoot: number,
   shared: Look,
 ): NodeDraft[] {
   const look = shared.answer;
@@ -1419,26 +1237,27 @@ export function answer(
   }
 
   /** The slide's blocks at one tuning: the heading, then explanation and pictures in order. */
-  const stackAt = (tuning: Tuning): Stacked => {
-    const pieces: Piece[] = [];
+  const stackAt = (tuning: ColumnTuning): ColumnStack => {
+    const pieces: ColumnPiece[] = [];
     const weights: number[] = [];
-    const extras: Extra[] = [];
+    const extras: ColumnExtra[] = [];
     let above: AnswerBlock | undefined;
     let text: TextDraft | undefined;
     let bodies = 0;
-    const add = (kind: AnswerBlock, piece: Piece): void => {
+    const add = (kind: AnswerBlock, piece: ColumnPiece): void => {
       weights.push(answerGap(look.gaps, above, kind));
       pieces.push(piece);
       above = kind;
     };
     if (!continued) {
+      const rule = look.rule;
       add('head', {
         height:
           look.labelToAnswer +
           look.answerSize * CAP_HEIGHT +
-          (look.rule === undefined ? 0 : look.rule.gap + look.rule.h),
+          (rule === undefined ? 0 : rule.gap + rule.h),
         place: (capTop) => [
-          textAt('rotulo', look.label.words, {
+          wordsAt('rotulo', look.label.words, {
             x: look.x,
             capTop,
             size: look.label.size,
@@ -1446,7 +1265,7 @@ export function answer(
             color: ink(look.label.ink),
             letterSpacing: (look.label.tracking ?? 0) * look.label.size,
           }),
-          textAt('resposta', first === undefined ? '' : plain(first).trim(), {
+          wordsAt('resposta', first === undefined ? '' : plain(first).trim(), {
             x: look.x,
             capTop: capTop + look.labelToAnswer,
             size: look.answerSize,
@@ -1454,18 +1273,14 @@ export function answer(
             color: ink(look.answerInk),
             letterSpacing: (look.answerTracking ?? 0) * look.answerSize,
           }),
-          ...(look.rule === undefined
+          ...(rule === undefined
             ? []
             : [
-                rect({
-                  name: 'regua',
-                  size: { w: look.rule.w, h: look.rule.h },
-                  fill: solid(ink(look.rule.ink)),
-                  transform: {
-                    x: look.rule.x,
-                    y: capTop + look.labelToAnswer + look.answerSize * CAP_HEIGHT + look.rule.gap,
-                  },
-                }),
+                at(
+                  rule.x,
+                  capTop + look.labelToAnswer + look.answerSize * CAP_HEIGHT + rule.gap,
+                  ruleBlock(rule.w, rule.h, ink(rule.ink)),
+                ),
               ]),
         ],
       });
@@ -1484,43 +1299,32 @@ export function answer(
       // The first run of explanation is the text the slide is fitted by; one after a picture
       // follows its size and is read for an orphan by a break or letter spacing alone.
       bodies += 1;
-      // The number now: the draft is drawn again later, when `bodies` has counted on.
-      const number = bodies;
-      const main = number === 1;
+      const main = bodies === 1;
       const extra = extras.length;
       const size = tuning.size;
       const style = { font: FACE, size, weight: look.bodyWeight, color: ink(look.bodyInk) };
-      const draftAt = (capTop: number): TextDraft =>
-        redrawn(
-          richAt(
-            main ? 'explicacao' : `explicacao-${number}`,
-            part.lines,
-            style,
-            {
-              x: look.bodyX ?? look.x,
-              capTop,
-              lineHeight: look.bodyLineHeight,
-              width: look.bodyWidth,
-              letterSpacing: main ? tuning.letterSpacing : (tuning.extras[extra] ?? 0),
-            },
-            runsOptions(context, shared),
-          ),
-          main ? tuning.runs : tuning.extraRuns?.[extra],
-        );
-      const draft = draftAt(0);
+      const words = capBlock(
+        main ? 'explicacao' : `explicacao-${bodies}`,
+        (main ? tuning.runs : tuning.extraRuns?.[extra]) ??
+          richRuns(part.lines, style, runsOptions(context, shared)),
+        {
+          size,
+          lineHeight: look.bodyLineHeight,
+          width: look.bodyWidth,
+          letterSpacing: main ? tuning.letterSpacing : (tuning.extras[extra] ?? 0),
+        },
+        context.measure,
+      );
+      const draft = words.draft as TextDraft;
       if (main) text = draft;
       else extras.push({ text: draft, size });
-      const count = lineCount(context, draft, part.lines, size, look.bodyWidth);
-      add(
-        'body',
-        linesPiece(count, size, look.bodyLineHeight, (capTop) => [draftAt(capTop)]),
-      );
+      add('body', linesPiece(words, undefined, size, look.bodyLineHeight, look.bodyX ?? look.x));
     }
     weights.push(look.gaps.foot);
     return { pieces, weights, ...(text === undefined ? {} : { text }), extras };
   };
 
-  return fitStack(context, 'explanation', stackAt, shared.room.bottom - lift, shared);
+  return fitColumn(context, 'explanation', stackAt, pageFoot - shared.room.fromFoot, shared);
 }
 
 /* ------------------------------------------------------------------------ the sign-off -- */
@@ -1562,12 +1366,20 @@ function signOff(context: TemplateContext, ink: Ink): NodeDraft[] {
       ? `**${DEFAULT_SIGN_OFF_BOLD}**${DEFAULT_SIGN_OFF_REST}`
       : paragraph.join('\n');
   const box = {
-    x: SIGN_OFF.paragraphX,
-    capTop: SIGN_OFF.paragraphTop,
+    size: SIGN_OFF.paragraphSize,
     lineHeight: SIGN_OFF.paragraphLineHeight,
     width: SIGN_OFF.paragraphWidth,
     align: 'center' as const,
   };
+  const closing = capBlock(
+    'fecho-texto',
+    richRuns(
+      parsed.length > 1 ? parsed.slice(1) : words.split('\n').map(richTextOfPlain),
+      style,
+      runsOptions(context, HOUSE),
+    ),
+    box,
+  );
   return [
     richTextAt(context, 'fecho-titulo', [title], {
       x: 0,
@@ -1578,74 +1390,92 @@ function signOff(context: TemplateContext, ink: Ink): NodeDraft[] {
       width: SLIDE_WIDTH,
       align: 'center',
     }),
-    richAt(
-      'fecho-texto',
-      parsed.length > 1 ? parsed.slice(1) : words.split('\n').map(richTextOfPlain),
-      style,
-      box,
-      runsOptions(context, HOUSE),
-    ),
-    ...likeBar(ink),
+    atCapitals(closing, SIGN_OFF.paragraphX, SIGN_OFF.paragraphTop),
+    at(LIKE_BAR.x, LIKE_BAR.y, likeBar(ink)),
   ];
 }
 
-/** The bar of like, comment, share and save under the sign-off, the reference's. */
-function likeBar(ink: Ink): NodeDraft[] {
-  const icon = (name: string, x: number, d: string, filled: boolean, w: number): NodeDraft =>
-    vector({
-      name,
-      geometry: { kind: 'path', d, fillRule: 'nonzero' },
-      size: { w, h: 35 },
-      ...(filled
-        ? { fill: solid(ink('bar-ink')) }
-        : {
-            // An outline: without a fill the exporter paints the inside black.
-            fill: solid(ink('bar-fill')),
-            stroke: { paint: solid(ink('bar-ink')), width: 3, align: 'center' },
-          }),
-      transform: { x, y: 919 },
-    });
-  return [
-    rect({
-      name: 'barra',
-      size: { w: 546, h: 95 },
-      radius: 47.5,
-      fill: solid(ink('bar-fill')),
-      transform: { x: 269, y: 886 },
-    }),
-    icon('curtir', 342, HEART, true, 40),
-    icon('comentar', 469, BUBBLE, false, 39),
-    icon('enviar', 596, PLANE, false, 35),
-    icon('salvar', 718, BOOKMARK, false, 24),
-  ];
-}
+/** The like bar's numbers, the reference's: the pill, its side padding, the icons' row. */
+const LIKE_BAR = { x: 269, y: 886, height: 95, radius: 47.5, side: 73, row: 41, down: 6 } as const;
 
+/** The bar's icons as data: the reference's own paths, at 1:1 in a box 35 tall. */
 const HEART =
   'M20 34C20 34 1 22.5 1 11C1 5 5.5 1 11 1C15 1 18.5 3.5 20 7C21.5 3.5 25 1 29 1C34.5 1 39 5 39 11C39 22.5 20 34 20 34Z';
 const BUBBLE =
   'M19.5 2C29.5 2 37 8.5 37 16.5C37 24.5 29.5 31 19.5 31C17 31 14.5 30.6 12.3 29.8L5 33L7 26.5C3.9 23.9 2 20.4 2 16.5C2 8.5 9.5 2 19.5 2Z';
 const PLANE = 'M33 2L2 14L15 19L20 33L33 2Z M15 19L33 2';
 const BOOKMARK = 'M2 2H22V33L12 24L2 33Z';
+/** Every icon but the heart is an outline. */
+const OUTLINE = { kind: 'stroke', width: 3 } as const;
+
+const LIKE_ICONS: readonly {
+  readonly name: string;
+  readonly shape: Icon;
+  readonly step: number;
+}[] = [
+  {
+    name: 'curtir',
+    shape: { box: { w: 40, h: 35 }, d: HEART, paint: { kind: 'fill' } },
+    step: 127,
+  },
+  { name: 'comentar', shape: { box: { w: 39, h: 35 }, d: BUBBLE, paint: OUTLINE }, step: 127 },
+  { name: 'enviar', shape: { box: { w: 35, h: 35 }, d: PLANE, paint: OUTLINE }, step: 122 },
+  { name: 'salvar', shape: { box: { w: 24, h: 35 }, d: BOOKMARK, paint: OUTLINE }, step: 24 },
+];
+
+/**
+ * The bar of like, comment, share and save under the sign-off, the reference's: one button of
+ * the kit's `buttonRow` (TYTO-888) whose words are a row of icon-only buttons, each as wide as
+ * the step to the next icon, holding its icon at the reference's place (the kit's example in
+ * `like-bar.test.ts`).
+ */
+function likeBar(ink: Ink): Block {
+  const iconOnly: ButtonStyle = {
+    height: LIKE_BAR.row,
+    radius: 0,
+    padding: { left: 0, right: 0 },
+    gap: 0,
+  };
+  const icons: Button[] = LIKE_ICONS.map(({ name, shape, step }) => ({
+    name: `${name}-botao`,
+    style: iconOnly,
+    leading: block(step, LIKE_BAR.row, at(0, LIKE_BAR.down, icon(shape, 35, ink('bar-ink'), name))),
+  }));
+  const pill: Button = {
+    name: 'barra',
+    style: {
+      height: LIKE_BAR.height,
+      radius: LIKE_BAR.radius,
+      fill: ink('bar-fill'),
+      padding: { left: LIKE_BAR.side, right: LIKE_BAR.side },
+      gap: 0,
+    },
+    words: buttonRow(icons, { gap: 0, name: 'icones' }),
+  };
+  return buttonRow([pill], { gap: 0, name: 'barra-curtir' });
+}
 
 /* -------------------------------------------------------------------------- the shared -- */
 
-/** `01 I 04` from the slide's place in the carousel: the current number bold. */
+/** `01 I 04` from the slide's place in the carousel, the current number bold: the kit's counter. */
 function slideNumber(
   context: TemplateContext,
   placed: { readonly capTop: number; readonly current: string; readonly total: string },
 ): NodeDraft {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  const size = 29.34;
-  const style = { font: FACE, size, weight: REGULAR };
-  return textRuns(
-    'numero',
-    [
-      run(pad(context.artwork.index + 1), { ...style, weight: BOLD, color: placed.current }),
-      run(' I ', { ...style, color: placed.current }),
-      run(pad(context.artwork.count), { ...style, color: placed.total }),
-    ],
-    { x: 82, capTop: placed.capTop, size, lineHeight: 1, letterSpacing: -1.17 },
+  const counter = slideCounter(
+    context.artwork,
+    { width: Infinity, height: Infinity },
+    {
+      font: FACE,
+      currentWeight: BOLD,
+      otherWeight: REGULAR,
+      current: placed.current,
+      total: placed.total,
+    },
+    { size: 29.34, letterSpacing: -1.17, lineHeight: 1 },
+    { name: 'numero' },
   );
+  return atCapitals(counter, 82, placed.capTop);
 }
 
 export interface ArrowBox {
@@ -1657,65 +1487,134 @@ export interface ArrowBox {
   readonly shaft: number;
 }
 
-/** The arrow pointing to the next slide: a shaft and a triangular head 0.64 of its height long. */
-export function arrow(box: ArrowBox, color: string): NodeDraft {
-  const head = Math.round(box.h * 0.64);
-  const top = (box.h - box.shaft) / 2;
-  const neck = box.w - head;
-  const d = `M0 ${top}H${neck}V0L${box.w} ${box.h / 2}L${neck} ${box.h}V${top + box.shaft}H0Z`;
-  return vector({
-    name: 'seta',
-    geometry: { kind: 'path', d, fillRule: 'nonzero' },
-    size: { w: box.w, h: box.h },
-    fill: solid(color),
-    transform: { x: box.x, y: box.y },
-  });
+/** The arrow pointing to the next slide, the kit's: its head 0.64 of its height long. */
+export function nextArrow(box: ArrowBox, color: string): NodeDraft {
+  return at(
+    box.x,
+    box.y,
+    arrowShape(
+      { w: box.w, h: box.h },
+      solid(color),
+      { shaft: box.shaft, headRatio: 0.64 },
+      { name: 'seta' },
+    ),
+  );
 }
 
 type RunStyle = Parameters<typeof runsOf>[1];
 type RunsOptions = NonNullable<Parameters<typeof runsOf>[2]>;
+type Measure = TemplateContext['measure'];
 
 /** How a look's words take `**…**` and `{cor:…}`: its highlights under the configuration's. */
 function runsOptions(context: TemplateContext, look: Look): RunsOptions {
   return highlightsFromValues(context, look.highlights, undefined, FACE_WEIGHTS).options;
 }
 
-interface Box {
-  readonly x: number;
-  /** Where the capitals start, in the slide's pixels. */
-  readonly capTop: number;
+/** Where a block anchored at its capitals stands for them to start at `capTop`. */
+export function atCapitals(item: Block, x: number, capTop: number): NodeDraft {
+  return at(x, capTop - anchorOf(item).capTop, item);
+}
+
+/** How a text is set, apart from where. */
+interface TextBox {
+  readonly size: number;
   readonly lineHeight?: number;
   readonly width?: number;
   readonly align?: 'left' | 'center';
   readonly letterSpacing?: number;
 }
 
-interface Placed extends Box {
-  readonly size: number;
+/** A text set and placed: its capitals at (`x`, `capTop`), in the slide's pixels. */
+interface Placed extends TextBox {
+  readonly x: number;
+  readonly capTop: number;
   readonly weight: number;
   readonly color: string;
 }
 
-/** A plain text, one run per line, placed by the top of its capitals. */
-export function textAt(name: string, words: string, placed: Placed): TextDraft {
-  const style = { font: FACE, size: placed.size, weight: placed.weight, color: placed.color };
-  const [first = '', ...others] = words.split('\n');
-  return textRuns(
-    name,
-    [run(first, style), ...others.flatMap((line) => [lineBreak(), run(line, style)])],
-    placed,
+/**
+ * Runs as the kit's `capText` block. Given `measure`, its lines are measured, or estimated at
+ * `ESTIMATED_ADVANCE` em a glyph when nothing can measure (a test, CI without the face).
+ */
+function capBlock(name: string, runs: readonly TextRun[], box: TextBox, measure?: Measure): Block {
+  const [head, ...tail] = runs;
+  const empty = run('', { font: FACE, size: box.size, weight: REGULAR, color: '#000000' });
+  return capText(
+    [head ?? empty, ...tail],
+    { width: box.width ?? Infinity, height: Infinity },
+    {
+      size: box.size,
+      lineHeight: box.lineHeight ?? 1,
+      letterSpacing: box.letterSpacing ?? 0,
+      align: box.align ?? 'left',
+      ...(measure === undefined ? {} : { estimatedAdvance: ESTIMATED_ADVANCE }),
+    },
+    { name, ...(measure === undefined ? {} : { measure }) },
   );
 }
 
+/** Plain words, one run per line, placed by the top of their capitals. */
+export function wordsAt(name: string, words: string, placed: Placed): NodeDraft {
+  const style = { font: FACE, size: placed.size, weight: placed.weight, color: placed.color };
+  return atCapitals(capBlock(name, plainRuns(words, style), placed), placed.x, placed.capTop);
+}
+
+/** A fixed heading's run style. */
+function labelStyle(
+  label: Label,
+  ink: Ink,
+): {
+  readonly font: typeof FACE;
+  readonly size: number;
+  readonly weight: number;
+  readonly color: string;
+} {
+  return { font: FACE, size: label.size, weight: label.weight, color: ink(label.ink) };
+}
+
+/** Rich lines (bold kept as Bold) as runs, one line after the other. */
+function richRuns(
+  written: readonly RichText[],
+  style: RunStyle,
+  options: RunsOptions,
+): readonly TextRun[] {
+  // Every rich text keeps its pairs together (a currency sign and its amount, a number and its
+  // percent) with the kit's rules: the spaces between them become no-break spaces.
+  const runs = written.flatMap((line, index) => [
+    ...(index > 0 ? [lineBreak()] : []),
+    ...runsOf(keepTogether(line), style, options),
+  ]);
+  return runs.length === 0 ? [run('', style)] : runs;
+}
+
 /**
- * Rich lines placed as {@link textAt} places plain ones, taking `**…**` and the colour marks
- * under the template's highlights (TYTO-618): the cover's title and exam lines and the
- * sign-off's title, which were plain before.
+ * Rich lines set as {@link wordsAt} sets plain ones, taking `**…**` and the colour marks under
+ * the template's highlights (TYTO-618): the cover's title and exam lines and the sign-off's
+ * title, which were plain before.
  *
  * Those texts are Bold or Black already, and the highlight's Bold would draw a Black title
  * lighter: in a text at least as heavy, `**…**` and the marks keep the text's own weight, and a
  * colour mark is what shows. A text on the deep colour passes `deep`, the marks' colours there.
  */
+function richBlock(
+  context: TemplateContext,
+  name: string,
+  written: readonly RichText[],
+  set: TextBox & { readonly weight: number; readonly color: string },
+  deep?: MarkColors,
+  spec: HighlightSpec = HIGHLIGHTS,
+): Block {
+  const style = { font: FACE, size: set.size, weight: set.weight, color: set.color };
+  const configured = highlightsFromValues(context, spec, undefined, FACE_WEIGHTS);
+  // On the deep colour the marks take their `deep-mark-cor-*` colours (TYTO-623).
+  const highlights = deep === undefined ? configured : configured.with(marksOnDeep(context, deep));
+  const weight = highlights.spec.bold?.weight ?? BOLD;
+  const kept =
+    set.weight >= weight ? highlights.with({ bold: { weight: set.weight } }) : highlights;
+  return capBlock(name, richRuns(written, style, kept.options), set);
+}
+
+/** {@link richBlock}, placed by the top of its capitals. */
 export function richTextAt(
   context: TemplateContext,
   name: string,
@@ -1723,115 +1622,11 @@ export function richTextAt(
   placed: Placed,
   deep?: MarkColors,
   spec: HighlightSpec = HIGHLIGHTS,
-): TextDraft {
-  const style = { font: FACE, size: placed.size, weight: placed.weight, color: placed.color };
-  const configured = highlightsFromValues(context, spec, undefined, FACE_WEIGHTS);
-  // On the deep colour the marks take their `deep-mark-cor-*` colours (TYTO-623).
-  const highlights = deep === undefined ? configured : configured.with(marksOnDeep(context, deep));
-  const weight = highlights.spec.bold?.weight ?? BOLD;
-  const kept =
-    placed.weight >= weight ? highlights.with({ bold: { weight: placed.weight } }) : highlights;
-  return richAt(name, written, style, placed, kept.options);
+): NodeDraft {
+  return atCapitals(richBlock(context, name, written, placed, deep, spec), placed.x, placed.capTop);
 }
 
-/** Rich lines (bold kept as Bold), one after the other, placed by the top of their capitals. */
-function richAt(
-  name: string,
-  written: readonly RichText[],
-  style: RunStyle,
-  box: Box,
-  options: RunsOptions,
-): TextDraft {
-  // Every rich text keeps its pairs together (a currency sign and its amount, a number and its
-  // percent) with the kit's rules: the spaces between them become no-break spaces.
-  const runs = written.flatMap((line, index) => [
-    ...(index > 0 ? [lineBreak()] : []),
-    ...runsOf(keepTogether(line), style, options),
-  ]);
-  return textRuns(name, runs.length === 0 ? [run('', style)] : runs, { ...box, size: style.size });
-}
-
-/**
- * A text drawn with the runs the kit rebroke it into (Tyto TYTO-521), its place and box kept;
- * itself when there are none.
- */
-function redrawn(draft: TextDraft, runs: readonly TextRun[] | undefined): TextDraft {
-  const [head, ...tail] = runs ?? [];
-  return head === undefined ? draft : { ...draft, runs: [head, ...tail] };
-}
-
-function textRuns(
-  name: string,
-  runs: readonly TextRun[],
-  placed: Box & { readonly size: number },
-): TextDraft {
-  const lineHeight = placed.lineHeight ?? 1;
-  const [head, ...tail] = runs;
-  const empty = run('', { font: FACE, size: placed.size, weight: REGULAR, color: '#000000' });
-  return text({
-    name,
-    runs: [head ?? empty, ...tail],
-    ...(placed.width === undefined ? {} : { box: { w: placed.width } }),
-    align: placed.align ?? 'left',
-    lineHeight,
-    letterSpacing: placed.letterSpacing ?? 0,
-    transform: { x: placed.x, y: placed.capTop - capOffset(placed.size, lineHeight) },
-  });
-}
-
-/**
- * How many lines a text wraps to: measured when the context can, estimated otherwise from the
- * characters a line of `width` holds, each line written counted apart.
- */
-function lineCount(
-  context: TemplateContext,
-  node: NodeDraft,
-  written: readonly (RichText | string)[],
-  size: number,
-  width: number,
-): number {
-  const measured = node.kind === 'text' ? context.measure(node) : undefined;
-  if (measured !== undefined) return Math.max(1, measured.lines);
-  const perLine = Math.max(1, Math.floor(width / (size * ESTIMATED_ADVANCE)));
-  const count = written.reduce<number>((sum, line) => {
-    const characters = [...(typeof line === 'string' ? line : plain(line))].length;
-    return sum + Math.max(1, Math.ceil(characters / perLine));
-  }, 0);
-  return Math.max(1, count);
-}
-
-/** This slide's written lines as rich text, the empty ones dropped. */
-export function slideRichLines(context: TemplateContext): RichText[] {
-  const value = context.slots['lamina']?.value;
-  if (value?.kind !== 'rich-text') return [];
-  return lines(value.text).filter((line) => plain(line).trim() !== '');
-}
-
-/**
- * A rich-text slot's lines, trimmed, the empty ones dropped; the template's default, as one
- * line, when the brief left it out. A directive arrives parsed, its `**…**` and marks already
- * read; the frontmatter hands its words over as written, so there they are read here with the
- * kit's `richTextOfPlain`.
- */
-export function slotRichLines(
-  context: TemplateContext,
-  name: string,
-  fallback: string,
-): RichText[] {
-  const value = context.slots[name]?.value;
-  const written = value?.kind === 'rich-text' ? value.text : [];
-  const flat = written.every((inline) => inline.kind === 'text' || inline.kind === 'break');
-  const rich = flat ? richTextOfPlain(plain(written)) : written;
-  const kept = lines(rich)
-    .map(trimmed)
-    .filter((line) => plain(line) !== '');
-  return kept.length > 0 || fallback === '' ? kept : [richTextOfPlain(fallback)];
-}
-
-/** A rich-text slot's words as plain text, or the template's default when the brief left it out. */
-export function slotText(context: TemplateContext, name: string, fallback: string): string {
-  const value = context.slots[name]?.value;
-  if (value?.kind !== 'rich-text') return fallback;
-  const words = plain(value.text).trim();
-  return words === '' ? fallback : words;
+/** A rule `w` long and `h` thick, the kit's. */
+function ruleBlock(w: number, h: number, color: string): Block {
+  return rule(w, solid(color), { thickness: h }, { name: 'regua' });
 }

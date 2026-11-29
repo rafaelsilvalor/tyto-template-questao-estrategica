@@ -18,46 +18,52 @@
  * maintainer's engineering PSD), in the slide's pixels, a text placed by its capitals' top.
  */
 
-import {
-  colorValue,
-  imageValue,
-  frame,
-  group,
-  image,
-  rect,
-  solid,
-  vector,
-} from '@tyto/core/template';
+import { colorValue, imageValue, frame, solid } from '@tyto/core/template';
 import { accentOf, drawLogo, oneInk, sealOf, signatureOf } from '@tyto/house-style';
-import { at, block, buttonRow, sealed, table } from '@tyto/template-kit';
+import {
+  at,
+  block,
+  buttonRow,
+  icon,
+  plus,
+  roleOf as slideRole,
+  row as sideBySide,
+  rule,
+  sealed,
+  signatureLine,
+  slideRichLines,
+  slotRichLines,
+  table,
+  trimmed,
+} from '@tyto/template-kit';
 
 import {
   BLACK,
   BOLD,
   DEFAULT_TITLE,
+  FACE,
   FRAME_GAP,
   HIGHLIGHTS,
   LIGHT,
   MEDIUM,
   NUMBER_DEFAULTS as HOUSE_NUMBERS,
   REGULAR,
+  ROLES,
   SLIDE_WIDTH,
   answer,
-  arrow,
+  atCapitals,
+  coverPicture,
   deepMarkDefaults,
   examLines,
+  nextArrow,
   richTextAt,
-  roleOf,
-  slideRichLines,
-  slotRichLines,
   statement,
-  textAt,
-  trimmed,
+  wordsAt,
 } from './template.js';
 
 import type { ArrowBox, ExamLook, Ink, Look, MarkColors } from './template.js';
 import type { BrandKit, TemplateBuild, TemplateContext } from '@tyto/core';
-import type { NodeDraft, TextDraft } from '@tyto/core/template';
+import type { NodeDraft } from '@tyto/core/template';
 import type { TableRow, TableStyle } from '@tyto/template-kit';
 
 /* -------------------------------------------------------------------------- the words -- */
@@ -149,7 +155,7 @@ const gap = (pixels: number): number => pixels * SLACK;
  * "Gabarito" 241 px down, at the reference's sizes.
  */
 export const LOOK: Look = {
-  room: { top: 134, bottom: FOOTER_TOP },
+  room: { top: 134, fromFoot: 1350 - FOOTER_TOP },
   numbers: NUMBER_DEFAULTS,
   highlights: HIGHLIGHTS,
   frameInk: 'title-ink',
@@ -208,7 +214,8 @@ const EXAM: ExamLook = {
   capTop: 494,
   lineHeight: 90 / 75.4,
   width: 903,
-  bottom: 978 - 80,
+  /** 80 px over the button's top. */
+  fromFoot: 1350 - (978 - 80),
   weight: MEDIUM,
   estimatedAdvance: 0.6,
   tracking: 0.04,
@@ -219,14 +226,16 @@ const EXAM: ExamLook = {
 export const build: TemplateBuild = (context: TemplateContext) => {
   const ink: Ink = (name) => colorValue(context, name, COLOR_DEFAULTS[name as ColorName]);
   const accent = accentOf(context.brand, ink('accent'));
-  const role = roleOf(context);
+  const role = slideRole(context, ROLES).role;
   const last = context.artwork.index === context.artwork.count - 1;
-  // The house's seal glued to the last slide's foot (TYTO-201): the foot rises by its band.
+  // The house's seal glued to the last slide's foot (TYTO-201): the foot stands on the page
+  // above it.
   const page = sealed(context.size, sealOf(context));
-  const lift = context.size.h - page.size.h;
-  const signature = (color: string) => footSignature(context.brand, SIGNATURE_TOP - lift, color);
+  const foot = page.size.h;
+  const signature = (color: string) =>
+    footSignature(context.brand, foot - SIGNATURE_FROM_FOOT, color);
   const onward = (color: string): NodeDraft[] =>
-    last ? [] : [arrow({ ...BODY_ARROW, y: BODY_ARROW.y - lift }, color)];
+    last ? [] : [nextArrow({ ...BODY_ARROW, y: foot - BODY_ARROW_FROM_FOOT }, color)];
 
   if (role === 'capa' || role === 'fecho') {
     const written = role === 'capa' ? context.slots['fundo']?.value : undefined;
@@ -243,20 +252,15 @@ export const build: TemplateBuild = (context: TemplateContext) => {
       idPrefix: context.idPrefix,
       background: solid(ink('deep')),
       children: [
-        ...(picture === undefined
-          ? []
-          : [image({ name: 'fundo', asset: picture, size: context.size, fit: 'cover' })]),
+        ...(picture === undefined ? [] : [coverPicture(picture, context.size)]),
         at(logo.x, logo.y, drawLogo(context.brand, LOGO_HEIGHT, oneInk(ink('on-deep')))),
         ...(role === 'capa'
           ? [
-              ...cover(context, ink, accent, lift),
+              ...cover(context, ink, accent, foot),
               ...(last ? [] : coverButton({ fill: accent, ink: ink('deep') })),
               ...ornaments(COVER_ORNAMENTS, accent),
             ]
-          : [
-              signOffTitle(context, accent),
-              ...iconSignOff({ ink: ink('on-deep'), inside: ink('deep') }),
-            ]),
+          : [signOffTitle(context, accent), ...iconSignOff({ ink: ink('on-deep') })]),
         signature(ink('on-deep')),
         ...page.seal,
       ],
@@ -270,7 +274,7 @@ export const build: TemplateBuild = (context: TemplateContext) => {
     idPrefix: context.idPrefix,
     background: solid(ink('paper')),
     children: [
-      ...(answerSlide ? answer(context, ink, lift, LOOK) : statement(context, ink, lift, LOOK)),
+      ...(answerSlide ? answer(context, ink, foot, LOOK) : statement(context, ink, foot, LOOK)),
       ...ornaments(answerSlide ? ANSWER_ORNAMENTS : STATEMENT_ORNAMENTS, ink('ornament-ink')),
       signature(ink('body-ink')),
       ...onward(ink('title-ink')),
@@ -290,7 +294,7 @@ const SIGN_OFF_LOGO = { x: 78, y: 78 } as const;
 const COVER_TITLE = { x: 77, capTop: 263, size: 76.9 } as const;
 const COVER_RULE = { x: 80, y: 380, w: 823, h: 2 } as const;
 
-function cover(context: TemplateContext, ink: Ink, accent: string, lift: number): NodeDraft[] {
+function cover(context: TemplateContext, ink: Ink, accent: string, foot: number): NodeDraft[] {
   return [
     // The reference sets it in CircularStd-Black, a family Tyto does not ship: CircularXX
     // Black, the maintainer's call (2026-11-04).
@@ -308,13 +312,12 @@ function cover(context: TemplateContext, ink: Ink, accent: string, lift: number)
       },
       DEEP_MARK_COLORS,
     ),
-    rect({
-      name: 'regua',
-      size: { w: COVER_RULE.w, h: COVER_RULE.h },
-      fill: solid(accent),
-      transform: { x: COVER_RULE.x, y: COVER_RULE.y },
-    }),
-    examLines(context, ink('on-deep'), lift, EXAM, NUMBER_DEFAULTS, DEEP_MARK_COLORS),
+    at(
+      COVER_RULE.x,
+      COVER_RULE.y,
+      rule(COVER_RULE.w, solid(accent), { thickness: COVER_RULE.h }, { name: 'regua' }),
+    ),
+    examLines(context, ink('on-deep'), foot, EXAM, NUMBER_DEFAULTS, DEEP_MARK_COLORS),
   ];
 }
 
@@ -341,21 +344,19 @@ export function coverButton(inks: { readonly fill: string; readonly ink: string 
   // The arrow rides in the words' block, at the reference's place, until the kit's buttons take
   // a trailing piece with no box (TYTO-884): an end box in the pill's own fill paints the pill's
   // rounded end twice, and 106 edge pixels of the cover came out darker (measured, TYTO-881).
-  const words = group({
-    children: [
-      textAt('botao-texto', BUTTON_WORD, {
-        x: 0,
-        capTop: BUTTON.wordCapTop - BUTTON.y,
-        size: BUTTON.wordSize,
-        weight: BOLD,
-        color: inks.ink,
-      }),
-      arrow(
-        { ...BUTTON.arrow, x: BUTTON.arrow.x - BUTTON.wordX, y: BUTTON.arrow.y - BUTTON.y },
-        inks.ink,
-      ),
-    ],
+  // The word's block is zero wide, so the row's gap is the step from the word to the arrow.
+  const word = wordsAt('botao-texto', BUTTON_WORD, {
+    x: 0,
+    capTop: BUTTON.wordCapTop - BUTTON.y,
+    size: BUTTON.wordSize,
+    weight: BOLD,
+    color: inks.ink,
   });
+  const pointer = nextArrow({ ...BUTTON.arrow, x: 0, y: BUTTON.arrow.y - BUTTON.y }, inks.ink);
+  const words = sideBySide({
+    items: [block(0, BUTTON.h, word), block(BUTTON.arrow.w, BUTTON.h, pointer)],
+    gap: BUTTON.arrow.x - BUTTON.wordX,
+  }).draft;
   const row = buttonRow(
     [
       {
@@ -396,42 +397,40 @@ function ornaments(
   places: readonly { readonly x: number; readonly y: number }[],
   color: string,
 ): NodeDraft[] {
-  const near = (PLUS.size - PLUS.bar) / 2;
-  const far = near + PLUS.bar;
-  const s = PLUS.size;
-  const d = `M${near} 0H${far}V${near}H${s}V${far}H${far}V${s}H${near}V${far}H0V${near}H${near}Z`;
   return places.map((place, index) =>
-    vector({
-      name: `mais-${index + 1}`,
-      geometry: { kind: 'path', d, fillRule: 'nonzero' },
-      size: { w: s, h: s },
-      fill: solid(color),
-      transform: place,
-    }),
+    at(
+      place.x,
+      place.y,
+      plus(PLUS.size, solid(color), { bar: PLUS.bar }, { name: `mais-${index + 1}` }),
+    ),
   );
 }
 
-/** The arrow to the next slide at a middle slide's foot. */
+/** The arrow to the next slide at a middle slide's foot, its top 128 px over the foot. */
 const BODY_ARROW: ArrowBox = { x: 853, y: FOOTER_TOP, w: 148, h: 37, shaft: 10 };
+const BODY_ARROW_FROM_FOOT = 1350 - FOOTER_TOP;
 
-/** The signature's capitals on every slide. */
-const SIGNATURE_TOP = 1229.5;
+/** The signature's capitals on every slide, at 1229.5 px down: 120.5 over the foot. */
+const SIGNATURE_FROM_FOOT = 1350 - 1229.5;
 
 /** The signature at the foot: Light 25.66 px, centred, letter spacing 0.2 em. */
 export const SIGNATURE = { size: 25.66, letterSpacing: 25.66 * 0.2 } as const;
 
 /** The brand kit's signature, centred on the slide with its capitals at `capTop`. */
-export function footSignature(brand: BrandKit, capTop: number, color: string): TextDraft {
-  return textAt('assinatura', signatureOf(brand), {
-    x: 0,
-    capTop,
-    size: SIGNATURE.size,
-    weight: LIGHT,
-    color,
-    width: SLIDE_WIDTH,
-    align: 'center',
-    letterSpacing: SIGNATURE.letterSpacing,
-  });
+export function footSignature(brand: BrandKit, capTop: number, color: string): NodeDraft {
+  const line = signatureLine(
+    signatureOf(brand),
+    { width: SLIDE_WIDTH, height: Infinity },
+    { font: FACE, weight: LIGHT, color },
+    {
+      size: SIGNATURE.size,
+      letterSpacing: SIGNATURE.letterSpacing,
+      lineHeight: 1,
+      align: 'center',
+    },
+    { name: 'assinatura' },
+  );
+  return atCapitals(line, 0, capTop);
 }
 
 /* ------------------------------------------------------------------------ the sign-off -- */
@@ -440,7 +439,7 @@ export function footSignature(brand: BrandKit, capTop: number, color: string): T
 const SIGN_OFF_TITLE = { capTop: 343.5, size: 84.6 } as const;
 
 /** The sign-off's title: its slide's first line, else `fecho`'s, else the default. */
-function signOffTitle(context: TemplateContext, color: string): TextDraft {
+function signOffTitle(context: TemplateContext, color: string): NodeDraft {
   const [written] = slideRichLines(context);
   const [title] = slotRichLines(context, 'fecho', DEFAULT_SIGN_OFF_TITLE);
   const words = written === undefined ? title : trimmed(written);
@@ -517,11 +516,11 @@ const ROW_TEXT = { x: 443, size: 29.98, lineHeight: 38.68 / 29.98, letterSpacing
 const ICON_STROKE = 4.5;
 
 /**
- * The sign-off's four rows: like, tag, save and share, each an outlined icon in `ink` (filled
- * with `inside`, the colour under it, since a shape with no fill paints its inside black) and
+ * The sign-off's four rows: like, tag, save and share, each an outlined icon in `ink` (the
+ * kit's `icon`, whose outline states an empty inside, so the deep colour under it shows) and
  * its words.
  */
-export function iconSignOff(inks: { readonly ink: string; readonly inside: string }): NodeDraft[] {
+export function iconSignOff(inks: { readonly ink: string }): NodeDraft[] {
   // Laid out by the kit's `table` (TYTO-881): an icon column and a words column, a row per icon.
   // The reference's rows are not evenly spaced and its icons not on one line, so each row is as
   // tall as the step to the next one's top and each cell draws at the reference's own offsets.
@@ -548,14 +547,20 @@ export function iconSignOff(inks: { readonly ink: string; readonly inside: strin
             block(
               width,
               height,
-              vector({
-                name: row.name,
-                geometry: { kind: 'path', d: row.d, fillRule: 'nonzero' },
-                size: { w: row.icon.w, h: row.icon.h },
-                fill: solid(inks.inside),
-                stroke: { paint: solid(inks.ink), width: ICON_STROKE, align: 'center' },
-                transform: { x: row.icon.x - left, y: 0 },
-              }),
+              at(
+                row.icon.x - left,
+                0,
+                icon(
+                  {
+                    box: { w: row.icon.w, h: row.icon.h },
+                    d: row.d,
+                    paint: { kind: 'stroke', width: ICON_STROKE },
+                  },
+                  row.icon.h,
+                  inks.ink,
+                  row.name,
+                ),
+              ),
             ),
         },
         {
@@ -563,7 +568,7 @@ export function iconSignOff(inks: { readonly ink: string; readonly inside: strin
             block(
               width,
               height,
-              textAt(`${row.name}-texto`, row.words, {
+              wordsAt(`${row.name}-texto`, row.words, {
                 x: 0,
                 capTop: row.capTop - rowTop,
                 size: ROW_TEXT.size,

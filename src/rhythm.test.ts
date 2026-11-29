@@ -86,7 +86,7 @@ function nodes(node: Frame | SceneNode, x = 0, y = 0): SceneNode[] {
   ];
 }
 
-function text(frame: Frame, name: string): TextNode {
+function textNode(frame: Frame, name: string): TextNode {
   const found = nodes(frame).find((node) => node.name === name);
   if (found?.kind !== 'text') throw new Error(`no text ${name}`);
   return found;
@@ -137,8 +137,8 @@ describe('the answer slide’s rhythm', () => {
 
   it('keeps the reference’s gaps in proportion: 102 over the label, 165 under the answer', async () => {
     const frame = await slide(brief);
-    const over = capTop(text(frame, 'rotulo')) - ROOM.top;
-    const between = capTop(text(frame, 'explicacao')) - baseline(text(frame, 'resposta'));
+    const over = capTop(textNode(frame, 'rotulo')) - ROOM.top;
+    const between = capTop(textNode(frame, 'explicacao')) - baseline(textNode(frame, 'resposta'));
 
     expect(between / over).toBeCloseTo(165 / 102, 6);
     // At the default gap floor, never closer than the reference.
@@ -147,8 +147,8 @@ describe('the answer slide’s rhythm', () => {
 
   it('centres the heading and the explanation between the logo and the footer', async () => {
     const frame = await slide(brief);
-    const over = capTop(text(frame, 'rotulo')) - ROOM.top;
-    const under = ROOM.bottom - baseline(text(frame, 'explicacao'));
+    const over = capTop(textNode(frame, 'rotulo')) - ROOM.top;
+    const under = ROOM.bottom - baseline(textNode(frame, 'explicacao'));
 
     expect(under).toBeCloseTo(over, 6);
   });
@@ -156,16 +156,16 @@ describe('the answer slide’s rhythm', () => {
   it('grows the gaps together for a shorter explanation, the middle one still the largest', async () => {
     const long = await slide(brief);
     const short = await slide('::lamina {resposta}\n  Letra D\n  Uma frase curta e direta.\n');
-    const overOf = (frame: Frame) => capTop(text(frame, 'rotulo')) - ROOM.top;
+    const overOf = (frame: Frame) => capTop(textNode(frame, 'rotulo')) - ROOM.top;
 
     expect(overOf(short)).toBeGreaterThan(overOf(long));
-    const between = capTop(text(short, 'explicacao')) - baseline(text(short, 'resposta'));
+    const between = capTop(textNode(short, 'explicacao')) - baseline(textNode(short, 'resposta'));
     expect(between / overOf(short)).toBeCloseTo(165 / 102, 6);
   });
 
   it('centres an explanation that goes on from the slide before, which has no heading', async () => {
     const frame = await slide(`::lamina {resposta, continua}\n  ${EXPLANATION}\n`);
-    const body = text(frame, 'explicacao');
+    const body = textNode(frame, 'explicacao');
 
     expect(ROOM.bottom - baseline(body)).toBeCloseTo(capTop(body) - ROOM.top, 6);
   });
@@ -174,7 +174,7 @@ describe('the answer slide’s rhythm', () => {
     const result = await compiled(brief);
     const frame = result.value.scene.artworks[0]!.frames[0]!;
 
-    expect(lastLineWords(text(frame, 'explicacao')).length).toBeGreaterThan(1);
+    expect(lastLineWords(textNode(frame, 'explicacao')).length).toBeGreaterThan(1);
     expect(result.diagnostics.filter((item) => item.code === 'W_TEMPLATE_ORPHAN')).toEqual([]);
   });
 });
@@ -190,9 +190,10 @@ describe('the statement slide’s rhythm', () => {
 
   it('keeps the reference’s gaps in proportion: 70, 60 and 71', async () => {
     const frame = await slide(brief);
-    const over = capTop(text(frame, 'rotulo')) - ROOM.top;
-    const labelToBody = capTop(text(frame, 'enunciado')) - baseline(text(frame, 'rotulo'));
-    const bodyToOptions = capTop(text(frame, 'alternativa-1')) - baseline(text(frame, 'enunciado'));
+    const over = capTop(textNode(frame, 'rotulo')) - ROOM.top;
+    const labelToBody = capTop(textNode(frame, 'enunciado')) - baseline(textNode(frame, 'rotulo'));
+    const bodyToOptions =
+      capTop(textNode(frame, 'alternativa-1')) - baseline(textNode(frame, 'enunciado'));
 
     expect(labelToBody / over).toBeCloseTo(60 / 70, 6);
     expect(bodyToOptions / over).toBeCloseTo(71 / 70, 6);
@@ -200,8 +201,8 @@ describe('the statement slide’s rhythm', () => {
 
   it('centres the label, the statement and the options between the logo and the footer', async () => {
     const frame = await slide(brief);
-    const over = capTop(text(frame, 'rotulo')) - ROOM.top;
-    const under = ROOM.bottom - baseline(text(frame, 'alternativa-5'));
+    const over = capTop(textNode(frame, 'rotulo')) - ROOM.top;
+    const under = ROOM.bottom - baseline(textNode(frame, 'alternativa-5'));
 
     expect(under).toBeCloseTo(over, 6);
   });
@@ -212,7 +213,7 @@ describe('orphans past the limits', () => {
     const result = await compiled(`::lamina {resposta}\n  Letra D\n  ${PAST_LIMITS}\n`);
     const frame = result.value.scene.artworks[0]!.frames[0]!;
 
-    expect(lastLineWords(text(frame, 'explicacao'))).toEqual(['fim.']);
+    expect(lastLineWords(textNode(frame, 'explicacao'))).toEqual(['fim.']);
     expect(
       result.diagnostics
         .filter((item) => item.code === 'W_TEMPLATE_ORPHAN')
@@ -228,7 +229,7 @@ describe('orphans past the limits', () => {
     const result = await compiled(`::lamina {resposta}\n  Letra D\n  ${ONCE_PAST_LIMITS}\n`);
     const frame = result.value.scene.artworks[0]!.frames[0]!;
 
-    expect(lastLineWords(text(frame, 'explicacao'))).toEqual(['das', 'decisões.']);
+    expect(lastLineWords(textNode(frame, 'explicacao'))).toEqual(['das', 'decisões.']);
     expect(result.diagnostics.map((item) => item.code)).not.toContain('W_TEMPLATE_ORPHAN');
   });
 
@@ -242,7 +243,7 @@ describe('orphans past the limits', () => {
       off,
     );
     const frame = result.value.scene.artworks[0]!.frames[0]!;
-    const explanation = text(frame, 'explicacao');
+    const explanation = textNode(frame, 'explicacao');
 
     expect(lastLineWords(explanation).length).toBeGreaterThan(1);
     expect(explanation.letterSpacing).toBe(0);
@@ -253,7 +254,7 @@ describe('orphans past the limits', () => {
     const result = await compiled(`::lamina {resposta}\n  Letra D\n  ${EXPLANATION}\n`);
     const frame = result.value.scene.artworks[0]!.frames[0]!;
 
-    expect(lastLineWords(text(frame, 'explicacao')).length).toBeGreaterThan(1);
+    expect(lastLineWords(textNode(frame, 'explicacao')).length).toBeGreaterThan(1);
     expect(result.diagnostics.map((item) => item.code)).not.toContain('W_TEMPLATE_ORPHAN');
   });
 });
@@ -282,7 +283,9 @@ describe('options (TYTO-520)', () => {
 
     expect(names.filter((name) => name.startsWith('alternativa-'))).toHaveLength(5);
     expect(names).not.toContain('alternativa-6');
-    expect(linesOf(text(frame, 'alternativa-1')).slice(-1)).toEqual(['divulgar conhecimentos.']);
+    expect(linesOf(textNode(frame, 'alternativa-1')).slice(-1)).toEqual([
+      'divulgar conhecimentos.',
+    ]);
   });
 
   it('reads the option forms: `X)` in either case starts one, `X.` too after the first', () => {
@@ -315,7 +318,7 @@ describe('options (TYTO-520)', () => {
       color: { r, g, b, a: 1 },
     });
     const styled = (name: string) =>
-      text(frame, name).runs.flatMap((run) =>
+      textNode(frame, name).runs.flatMap((run) =>
         run.kind === 'text' ? [[run.text, run.weight, run.color] as const] : [],
       );
     // The options' own weight and colour: Light in the body ink (#4d4d4d).
@@ -353,7 +356,7 @@ describe('options (TYTO-520)', () => {
       slideOf(['A) Liberdade de aprender, ensinar e divulgar', 'B) Pluralismo de ideias.']),
     );
     const frame = result.value.scene.artworks[0]!.frames[0]!;
-    const option = text(frame, 'alternativa-1');
+    const option = textNode(frame, 'alternativa-1');
     const [first = '', last = ''] = linesOf(option);
 
     expect([first, last]).toEqual(['Liberdade de aprender, ensinar', 'e divulgar']);
@@ -375,7 +378,7 @@ describe('options (TYTO-520)', () => {
       off,
     );
     const frame = result.value.scene.artworks[0]!.frames[0]!;
-    const body = text(frame, 'enunciado');
+    const body = textNode(frame, 'enunciado');
     const lines = linesOf(body);
 
     expect(lines.at(-1)).toBe('pautada na');

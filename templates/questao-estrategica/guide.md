@@ -41,8 +41,18 @@ Each slide says what it is by its mark in braces:
 sign-off's paragraph. **On the cover and the sign-off's title** (`::titulo`, the lines of
 `::lamina {capa}`, the 1st line of `::fecho`) only the colour shows: that text is already bold
 or heavier, so `**word**` alone changes nothing; use `{cor:…}`. Highlight only where the
-original text highlights something, never a whole sentence. A colour name outside those four
-comes out with no colour and no bold.
+original text highlights something, never a whole sentence. A colour name neither the template
+nor the brief's `colors:` defines comes out with no colour and no bold, and Tyto warns.
+
+**Highlight colours:** set `destaque`, `destaque-2` or `destaque-3` in the frontmatter (a
+`#rrggbb` colour) and `**word**` and `{cor:destaque}word{/}` take `destaque`,
+`{cor:destaque-2}word{/}` and `{cor:destaque-3}word{/}` theirs, in the statement, the options
+and the explanation only; the cover and the sign-off keep their words' colours. Left unset,
+`destaque` paints nothing, as before, and `destaque-2`, `destaque-3` follow `destaque`. For any other colour, name it in the brief:
+`colors: { marca: '#e30613' }` and `{cor:marca}word{/}`, painted, like `destaque`, only in the
+statement, the options and the explanation. Pick a name the template does not use:
+`azul`, `vermelho`, `verde`, `ocre` and the `destaque` names stay the template's, whatever
+`colors:` says.
 
 **Formulas:** write the maths as Unicode text — `Δv = a·Δt`, `α ≤ 30°`, `x²`, `10⁻³`,
 `∇·E = ρ/ε₀`. What the text face lacks comes out in Tyto's symbol face without overlapping, and

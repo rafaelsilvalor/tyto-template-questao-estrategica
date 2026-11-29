@@ -34,7 +34,19 @@ paragraph. They are the kit's highlights (Tyto TYTO-554), so a configuration cha
 the value names every Tyto template shares: `highlight-weight` (700) and
 `mark-cor-azul|vermelho|verde|ocre` (`#2f628a`, `#873131`, `#39902e`, `#8a662d`, the
 engineering reference's swatches). A name the template does not list, `{cor:roxo}x{/}`, leaves
-its words as they are.
+its words as they are, and Tyto warns `W_TEMPLATE_MARK_UNKNOWN`.
+
+Since TYTO-896 both declare the highlight colours every Tyto template shares: `destaque`,
+`destaque-2` and `destaque-3`, each defaulting to `body-ink` (`#4d4d4d`). Set, `**x**` and
+`{cor:destaque}x{/}` take `destaque`, and `{cor:destaque-2}x{/}`, `{cor:destaque-3}x{/}` theirs,
+**in the statement, the options and the explanation only**; the cover and the sign-off keep
+their words' colours (the coordinator's call B, after voce-conhece and informativo). Left at the
+default `destaque` paints nothing, so a brief that sets none draws the same art as before, and
+`destaque-2` or `destaque-3` left at it follows `destaque` (a `{cor:…}` name is drawn like `**x**`). A brief may
+also name its own colours (Tyto ADR 0233, template-kit 0.29): `colors: { marca: '#e30613' }`
+and `{cor:marca}x{/}`, Bold in that colour. Brief colours, like `destaque`, paint only on paper
+slots: on the cover and the sign-off the name is drawn as `**x**` is, unreported. The template's names win:
+`colors: { azul: … }` or `colors: { destaque: … }` changes nothing.
 
 Since TYTO-618 they reach every text: the cover's title (`titulo`, also in the frontmatter),
 the exam's lines on the cover and the sign-off's title too. Those are Bold or Black already,
@@ -233,8 +245,9 @@ which Tyto has no face for: it is Black (900), the maintainer's call.
 
 ## What a configuration may change
 
-`templates/questao-estrategica/manifest.yaml` declares twenty-eight `values` (Tyto ADR 0153):
-the highlights' nine (`highlight-weight`, `mark-cor-*` and `deep-mark-cor-*`, above), the
+`templates/questao-estrategica/manifest.yaml` declares thirty-one `values` (Tyto ADR 0153):
+the highlights' twelve (`highlight-weight`, `mark-cor-*`, `deep-mark-cor-*` and `destaque`,
+`destaque-2`, `destaque-3`, above), the
 cover's picture, the three spacing numbers below, nine
 colours — the cover's `deep`, `accent` and `on-deep`, the `paper`, the `title-ink`, `body-ink`
 and `closing-ink`, and the like bar's `bar-fill` and `bar-ink` — and six lengths, three pairs of

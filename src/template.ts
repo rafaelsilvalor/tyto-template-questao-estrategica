@@ -83,6 +83,7 @@ import type {
   ColumnStack,
   ColumnTuning,
   HighlightSpec,
+  Highlights,
   Icon,
   RoleSpec,
   TableRow,
@@ -178,18 +179,36 @@ export const MARK_COLORS = {
 } as const;
 
 /**
- * What `**…**` and `{cor:azul|vermelho|verde|ocre}…{/}` look like (Tyto TYTO-554): the
- * highlight at Bold in the words' own colour, and each colour mark at the highlight's weight in
- * its swatch. A configuration changes them through the house's value names (`HIGHLIGHT_DEFAULTS`).
+ * The highlight colours every Tyto template shares (TYTO-896): `destaque`, which `**…**` takes,
+ * and `destaque-2`, `destaque-3`, which only `{cor:…}` names.
+ */
+export const DESTAQUE_NAMES = ['destaque', 'destaque-2', 'destaque-3'] as const;
+
+/**
+ * The three's default, the words' own `body-ink`. Left at it, a highlight keeps its words'
+ * colour, as `**…**` always has here: a brief that sets none draws today's art.
+ */
+export const DESTAQUE_DEFAULT = '#4d4d4d';
+
+/**
+ * What `**…**` and `{cor:azul|vermelho|verde|ocre|destaque|destaque-2|destaque-3}…{/}` look
+ * like (Tyto TYTO-554): the highlight at Bold in the words' own colour, and each colour mark at
+ * the highlight's weight in its swatch. The `destaque` names are the template's, so a brief's
+ * `colors:` cannot take them over (Tyto ADR 0233); here they stay in the words' own colour, and
+ * only the statement, the options and the answer paint them ({@link paintedDestaques}). A
+ * configuration changes the rest through the house's value names (`HIGHLIGHT_DEFAULTS`).
  */
 export const HIGHLIGHTS: HighlightSpec = {
   bold: { weight: BOLD },
   marks: {
     cor: {
       like: 'bold',
-      values: Object.fromEntries(
-        Object.entries(MARK_COLORS).map(([name, color]) => [name, { color }]),
-      ),
+      values: {
+        ...Object.fromEntries(
+          Object.entries(MARK_COLORS).map(([name, color]) => [name, { color }]),
+        ),
+        ...Object.fromEntries(DESTAQUE_NAMES.map((name) => [name, {}])),
+      },
     },
   },
 };
@@ -200,6 +219,7 @@ export const HIGHLIGHTS: HighlightSpec = {
  */
 export const HIGHLIGHT_DEFAULTS = {
   'highlight-weight': BOLD,
+  ...Object.fromEntries(DESTAQUE_NAMES.map((name) => [name, DESTAQUE_DEFAULT])),
   ...Object.fromEntries(
     Object.entries(MARK_COLORS).map(([name, color]) => [`mark-cor-${name}`, color]),
   ),
@@ -693,7 +713,7 @@ export function statement(
         const words = capBlock(
           main ? 'enunciado' : `enunciado-${bodies}`,
           (main ? tuning.runs : tuning.extraRuns?.[extra]) ??
-            richRuns(segment.lines, style, runsOptions(context, shared)),
+            richRuns(segment.lines, style, bodyRunsOptions(context, shared)),
           {
             size,
             lineHeight: look.bodyLineHeight,
@@ -720,7 +740,7 @@ export function statement(
             extras,
             ink,
             look,
-            runsOptions(context, shared),
+            bodyRunsOptions(context, shared),
           ),
         );
       }
@@ -1003,7 +1023,7 @@ function picturePiece(
           paper: solid(ink(look.frameFill)),
           shadow: SHADOW.color,
         },
-        { ...shape, ...FRAME_PARAMETERS },
+        { ...shape, ...FRAME_PARAMETERS, fit: FRAMED_PICTURE_FIT },
         {
           names: { frame: 'moldura', paper: 'fundo-imagem', image: 'imagem', outline: 'contorno' },
         },
@@ -1119,6 +1139,15 @@ const SHADOW = {
   spread: -20,
   color: { r: 0, g: 0, b: 0, a: 0.16 },
 } as const;
+
+/**
+ * How a framed picture's file fills it: the kit's `auto` (TYTO-608), written here because the
+ * seam it prevents is this template's. A picture that took the file's own shape is covered, so
+ * a height rounded to a whole pixel cannot leave a half-pixel line of paper inside the frame; a
+ * picture the shapes held (a file taller than 1:1 or wider than 3:1) is fitted whole. A
+ * `{sem-quadro}` picture keeps the kit's default, which is the same `auto`.
+ */
+const FRAMED_PICTURE_FIT = 'auto';
 
 /** The frame and its shadow as the kit's `framedPicture` takes them (TYTO-625). */
 const FRAME_PARAMETERS = {
@@ -1306,7 +1335,7 @@ export function answer(
       const words = capBlock(
         main ? 'explicacao' : `explicacao-${bodies}`,
         (main ? tuning.runs : tuning.extraRuns?.[extra]) ??
-          richRuns(part.lines, style, runsOptions(context, shared)),
+          richRuns(part.lines, style, bodyRunsOptions(context, shared)),
         {
           size,
           lineHeight: look.bodyLineHeight,
@@ -1505,9 +1534,71 @@ type RunStyle = Parameters<typeof runsOf>[1];
 type RunsOptions = NonNullable<Parameters<typeof runsOf>[2]>;
 type Measure = TemplateContext['measure'];
 
-/** How a look's words take `**…**` and `{cor:…}`: its highlights under the configuration's. */
+/**
+ * How the sign-off's paragraph takes `**…**` and `{cor:…}`: its look's highlights under the
+ * configuration's, with no colour the `destaque` names or a brief's `colors:` would paint.
+ */
 function runsOptions(context: TemplateContext, look: Look): RunsOptions {
-  return highlightsFromValues(context, look.highlights, undefined, FACE_WEIGHTS).options;
+  return unpaintedHighlights(context, look.highlights).options;
+}
+
+/**
+ * The highlights of the words no `destaque` colour paints, the cover's and the sign-off's (the
+ * coordinator's call B, 2026-11-29). A brief's own `colors:` names (Tyto ADR 0233) do not paint
+ * there either: each is laid into the `cor` family as the template's own name, drawn as `**…**`
+ * is, in the words' own colour, so `{cor:marca}` is neither painted nor reported unknown. The
+ * kit adds a brief's colour only to a name the template leaves undefined (ADR 0233), so this is
+ * what keeps it off; `.with()` cannot, as it never removes a field. The template's names still
+ * come first.
+ */
+function unpaintedHighlights(context: TemplateContext, spec: HighlightSpec): Highlights {
+  const names = Object.keys(context.colors ?? {});
+  const family = spec.marks?.cor;
+  const named: HighlightSpec =
+    family === undefined || names.length === 0
+      ? spec
+      : {
+          ...spec,
+          marks: {
+            ...spec.marks,
+            cor: {
+              ...family,
+              values: { ...Object.fromEntries(names.map((name) => [name, {}])), ...family.values },
+            },
+          },
+        };
+  return highlightsFromValues(context, named, undefined, FACE_WEIGHTS);
+}
+
+/**
+ * The `destaque` colours a configuration or a brief sets, as highlights (TYTO-896): `**…**` and
+ * `{cor:destaque}` in `destaque`, `{cor:destaque-2}` and `{cor:destaque-3}` in theirs. A value
+ * left at its default paints nothing: `destaque` keeps the words' own colour, and `destaque-2`
+ * or `destaque-3` is drawn as `**…**` is (the family's `like: 'bold'`), in `destaque`.
+ */
+export function paintedDestaques(context: TemplateContext): HighlightSpec {
+  const painted = (name: (typeof DESTAQUE_NAMES)[number]): { readonly color?: string } => {
+    const color = colorValue(context, name, DESTAQUE_DEFAULT);
+    return color === DESTAQUE_DEFAULT ? {} : { color };
+  };
+  return {
+    bold: painted('destaque'),
+    marks: {
+      cor: { values: Object.fromEntries(DESTAQUE_NAMES.map((name) => [name, painted(name)])) },
+    },
+  };
+}
+
+/**
+ * How the words on paper take their highlights: the statement, the options and the answer, the
+ * only places the `destaque` colours paint. The cover's and the sign-off's words keep theirs
+ * (the coordinator's call B, 2026-11-29, after voce-conhece and informativo): `**…**` and the
+ * `destaque` names stay in the words' own colour there.
+ */
+function bodyRunsOptions(context: TemplateContext, look: Look): RunsOptions {
+  return highlightsFromValues(context, look.highlights, undefined, FACE_WEIGHTS).with(
+    paintedDestaques(context),
+  ).options;
 }
 
 /** Where a block anchored at its capitals stands for them to start at `capTop`. */
@@ -1605,7 +1696,7 @@ function richBlock(
   spec: HighlightSpec = HIGHLIGHTS,
 ): Block {
   const style = { font: FACE, size: set.size, weight: set.weight, color: set.color };
-  const configured = highlightsFromValues(context, spec, undefined, FACE_WEIGHTS);
+  const configured = unpaintedHighlights(context, spec);
   // On the deep colour the marks take their `deep-mark-cor-*` colours (TYTO-623).
   const highlights = deep === undefined ? configured : configured.with(marksOnDeep(context, deep));
   const weight = highlights.spec.bold?.weight ?? BOLD;

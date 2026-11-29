@@ -199,6 +199,25 @@ describe.each(Object.keys(TEMPLATES) as Name[])('%s: the destaque colours (TYTO-
     ).toEqual(['lamina-1', 'lamina-4']);
   });
 
+  // P62 of the perturbation phase: the destaque names dropped from the cover's highlights.
+  it('knows every {cor:destaque…} name at the defaults, on the cover and the sign-off too', async () => {
+    const { diagnostics } = await compiled(name);
+
+    expect(diagnostics.filter((item) => item.code === 'W_TEMPLATE_MARK_UNKNOWN')).toEqual([]);
+  });
+
+  // On the deep colour the `deep-mark-cor-*` colours are laid over last, so this holds even
+  // with U3 (the brief's names laid over the template's); the sign-off's paragraph, on paper,
+  // is where U3 shows (below).
+  it('keeps a template colour on the cover when the brief’s `colors:` names it too', async () => {
+    const own = await compiled(name, '', {}, 'azul');
+    const renamed = await compiled(name, "colors:\n  azul: '#abcdef'\n", {}, 'azul');
+    const color = (found: typeof own) => runOf(found.slides[0], 'prova', 'PROVA')?.color;
+
+    expect(color(renamed)).toBe(color(own));
+    expect(color(own)).not.toBe(runOf(own.slides[0], 'prova', 'Vale')?.color);
+  });
+
   it('draws a brief’s free colour name, and never takes a template name over', async () => {
     const { slides, diagnostics } = await compiled(
       name,
@@ -230,5 +249,62 @@ describe.each(Object.keys(TEMPLATES) as Name[])('%s: the destaque colours (TYTO-
     expect(unknown(brief.diagnostics).map((item) => item.message)).toEqual([
       expect.stringContaining('roxo'),
     ]);
+  });
+});
+
+/** questao-estrategica's sign-off paragraph, the lines under `fecho:`'s first (P61b, U4, P68b). */
+describe('questao-estrategica: the sign-off’s paragraph (TYTO-896)', () => {
+  async function paragraph(header: string, options: Pick<CompileTemplateOptions, 'values'> = {}) {
+    const result = await compileTemplate({
+      brief: [
+        '---',
+        'template: questao-estrategica',
+        'formats: [grid]',
+        'fecho: |',
+        '  Valeu',
+        '  Até a **próxima** {cor:marca}vez{/} sempre {cor:azul}azul{/}.',
+        `${header}---`,
+        '::lamina\n  Qual?\n  A) Uma.\n',
+        '::lamina {fecho}\n',
+      ].join('\n'),
+      template: TEMPLATES['questao-estrategica'],
+      formats,
+      ...options,
+    });
+    if (!result.ok) throw new Error(result.error.map((item) => item.message).join('\n'));
+    return result.value.scene.artworks.flatMap((artwork) => artwork.frames)[1];
+  }
+
+  // P61b: the paragraph painted as the paper's words are.
+  it('keeps `**…**` in the words’ colour with every destaque set', async () => {
+    const slide = await paragraph('', { values: values(SET) });
+
+    expect(runOf(slide, 'fecho-texto', 'próxima')?.color).toBe(
+      runOf(slide, 'fecho-texto', 'Até a')?.color,
+    );
+  });
+
+  // U4: a brief's own colour painted there.
+  it('keeps a brief’s colour off it', async () => {
+    const slide = await paragraph("colors:\n  marca: '#123abc'\n");
+
+    expect(runOf(slide, 'fecho-texto', 'vez')?.color).toBe(
+      runOf(slide, 'fecho-texto', 'Até a')?.color,
+    );
+  });
+
+  // A guard, not a catch: U3 (the brief's names laid over the template's) is equivalent, as
+  // the kit reads each template name's colour again from its `mark-cor-<name>` value.
+  it('keeps a template colour when the brief’s `colors:` names it too', async () => {
+    const slide = await paragraph("colors:\n  azul: '#abcdef'\n");
+
+    expect(runOf(slide, 'fecho-texto', 'azul')?.color).toBe('#2f628a');
+  });
+
+  // P68b: its highlight weight not snapped to a declared face.
+  it('draws a configured highlight weight at the nearest declared face', async () => {
+    const slide = await paragraph('', { values: { 'highlight-weight': { value: 650 } } });
+
+    expect(runOf(slide, 'fecho-texto', 'próxima')?.weight).toBe(BOLD);
   });
 });

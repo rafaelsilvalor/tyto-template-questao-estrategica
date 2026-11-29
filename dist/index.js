@@ -25797,7 +25797,7 @@ function picturePiece(picture, x, ink, look, text2) {
       paper: solid(ink(look.frameFill)),
       shadow: SHADOW.color
     },
-    { ...shape, ...FRAME_PARAMETERS },
+    { ...shape, ...FRAME_PARAMETERS, fit: FRAMED_PICTURE_FIT },
     {
       names: { frame: "moldura", paper: "fundo-imagem", image: "imagem", outline: "contorno" }
     }
@@ -25864,6 +25864,7 @@ var SHADOW = {
   spread: -20,
   color: { r: 0, g: 0, b: 0, a: 0.16 }
 };
+var FRAMED_PICTURE_FIT = "auto";
 var FRAME_PARAMETERS = {
   border: FRAME.border,
   side: FRAME.side,

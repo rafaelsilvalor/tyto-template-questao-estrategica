@@ -139,6 +139,11 @@ describe.each(TEMPLATES)('%s: a picture in its frame', (name, build) => {
     expect((await framed('300x900.png')).image?.fit).toBe('contain');
   });
 
+  it("fits a {sem-quadro} picture as a framed one, by the kit's 'auto'", async () => {
+    expect((await framed('900x300.png', '{sem-quadro} ')).image?.fit).toBe('cover');
+    expect((await framed('300x900.png', '{sem-quadro} ')).image?.fit).toBe('contain');
+  });
+
   it("draws a {sem-quadro} picture alone, at the words' left edge and width", async () => {
     const { frame, image, words } = await framed('900x300.png', '{sem-quadro} ');
 

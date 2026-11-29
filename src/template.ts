@@ -1003,7 +1003,7 @@ function picturePiece(
           paper: solid(ink(look.frameFill)),
           shadow: SHADOW.color,
         },
-        { ...shape, ...FRAME_PARAMETERS },
+        { ...shape, ...FRAME_PARAMETERS, fit: FRAMED_PICTURE_FIT },
         {
           names: { frame: 'moldura', paper: 'fundo-imagem', image: 'imagem', outline: 'contorno' },
         },
@@ -1119,6 +1119,15 @@ const SHADOW = {
   spread: -20,
   color: { r: 0, g: 0, b: 0, a: 0.16 },
 } as const;
+
+/**
+ * How a framed picture's file fills it: the kit's `auto` (TYTO-608), written here because the
+ * seam it prevents is this template's. A picture that took the file's own shape is covered, so
+ * a height rounded to a whole pixel cannot leave a half-pixel line of paper inside the frame; a
+ * picture the shapes held (a file taller than 1:1 or wider than 3:1) is fitted whole. A
+ * `{sem-quadro}` picture keeps the kit's default, which is the same `auto`.
+ */
+const FRAMED_PICTURE_FIT = 'auto';
 
 /** The frame and its shadow as the kit's `framedPicture` takes them (TYTO-625). */
 const FRAME_PARAMETERS = {

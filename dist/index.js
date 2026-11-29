@@ -25322,19 +25322,25 @@ var MARK_COLORS = {
   verde: "#39902e",
   ocre: "#8a662d"
 };
+var DESTAQUE_NAMES = ["destaque", "destaque-2", "destaque-3"];
+var DESTAQUE_DEFAULT = "#4d4d4d";
 var HIGHLIGHTS = {
   bold: { weight: BOLD3 },
   marks: {
     cor: {
       like: "bold",
-      values: Object.fromEntries(
-        Object.entries(MARK_COLORS).map(([name, color2]) => [name, { color: color2 }])
-      )
+      values: {
+        ...Object.fromEntries(
+          Object.entries(MARK_COLORS).map(([name, color2]) => [name, { color: color2 }])
+        ),
+        ...Object.fromEntries(DESTAQUE_NAMES.map((name) => [name, {}]))
+      }
     }
   }
 };
 var HIGHLIGHT_DEFAULTS = {
   "highlight-weight": BOLD3,
+  ...Object.fromEntries(DESTAQUE_NAMES.map((name) => [name, DESTAQUE_DEFAULT])),
   ...Object.fromEntries(
     Object.entries(MARK_COLORS).map(([name, color2]) => [`mark-cor-${name}`, color2])
   )
@@ -25616,7 +25622,7 @@ function statement(context, ink, pageFoot, shared) {
         const style2 = { font: FACE2, size, weight: look.bodyWeight, color: ink(look.bodyInk) };
         const words = capBlock(
           main ? "enunciado" : `enunciado-${bodies}`,
-          (main ? tuning.runs : tuning.extraRuns?.[extra]) ?? richRuns(segment.lines, style2, runsOptions(context, shared)),
+          (main ? tuning.runs : tuning.extraRuns?.[extra]) ?? richRuns(segment.lines, style2, bodyRunsOptions(context, shared)),
           {
             size,
             lineHeight: look.bodyLineHeight,
@@ -25643,7 +25649,7 @@ function statement(context, ink, pageFoot, shared) {
             extras,
             ink,
             look,
-            runsOptions(context, shared)
+            bodyRunsOptions(context, shared)
           )
         );
       }
@@ -25983,7 +25989,7 @@ function answer(context, ink, pageFoot, shared) {
       const style2 = { font: FACE2, size, weight: look.bodyWeight, color: ink(look.bodyInk) };
       const words = capBlock(
         main ? "explicacao" : `explicacao-${bodies}`,
-        (main ? tuning.runs : tuning.extraRuns?.[extra]) ?? richRuns(part.lines, style2, runsOptions(context, shared)),
+        (main ? tuning.runs : tuning.extraRuns?.[extra]) ?? richRuns(part.lines, style2, bodyRunsOptions(context, shared)),
         {
           size,
           lineHeight: look.bodyLineHeight,
@@ -26124,6 +26130,23 @@ function nextArrow(box, color2) {
 }
 function runsOptions(context, look) {
   return highlightsFromValues(context, look.highlights, void 0, FACE_WEIGHTS).options;
+}
+function paintedDestaques(context) {
+  const painted = (name) => {
+    const color2 = colorValue(context, name, DESTAQUE_DEFAULT);
+    return color2 === DESTAQUE_DEFAULT ? {} : { color: color2 };
+  };
+  return {
+    bold: painted("destaque"),
+    marks: {
+      cor: { values: Object.fromEntries(DESTAQUE_NAMES.map((name) => [name, painted(name)])) }
+    }
+  };
+}
+function bodyRunsOptions(context, look) {
+  return highlightsFromValues(context, look.highlights, void 0, FACE_WEIGHTS).with(
+    paintedDestaques(context)
+  ).options;
 }
 function atCapitals(item, x, capTop) {
   return at(x, capTop - anchorOf(item).capTop, item);

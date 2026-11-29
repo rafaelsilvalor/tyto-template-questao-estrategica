@@ -1,0 +1,205 @@
+import { readFileSync } from 'node:fs';
+
+import { defineTemplate, formatCatalogue, parseManifest } from '@tyto/core';
+import { compileTemplate } from '@tyto/template-kit/testing';
+import { describe, expect, it } from 'vitest';
+
+import { build as buildEngineering } from './engenharia.js';
+import { BOLD, DESTAQUE_DEFAULT, build as buildHouse } from './template.js';
+
+import type { Diagnostic, Frame, SceneNode, TemplateBuild, TextNode } from '@tyto/core';
+import type { CompileTemplateOptions } from '@tyto/template-kit/testing';
+
+/**
+ * TYTO-896: the highlight colours every Tyto template shares, `destaque`, `destaque-2` and
+ * `destaque-3`, paint `**…**` and `{cor:destaque…}` in the statement, the options and the
+ * answer only (the coordinator's call B); the cover and the sign-off keep their words' colours.
+ * Left at their default they paint nothing. A brief's own `colors:` (Tyto ADR 0233) draws a
+ * free name, never one of the template's.
+ */
+
+const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+const formats = formatCatalogue({ grid: { w: 1080, h: 1350, kind: 'grid' } });
+
+function templateOf(name: string, build: TemplateBuild) {
+  const manifest = parseManifest(read(`../templates/${name}/manifest.yaml`), 'manifest.yaml');
+  if (!manifest.ok) throw new Error(manifest.error.map((item) => item.message).join('\n'));
+  return defineTemplate(manifest.value, build);
+}
+
+const TEMPLATES = {
+  'questao-estrategica': templateOf('questao-estrategica', buildHouse),
+  'questao-engenharia': templateOf('questao-engenharia', buildEngineering),
+} as const;
+
+type Name = keyof typeof TEMPLATES;
+
+const COVER = '::lamina {capa}\n  {cor:destaque}PROVA{/} **2026** Vale\n\n';
+const STATEMENT = [
+  '::lamina',
+  '  Qual **viga** recebe a {cor:destaque}carga{/}, o {cor:destaque-2}peso{/} e o {cor:destaque-3}vento{/}?',
+  '  A) A **longarina**.',
+  '  B) A {cor:destaque}transversina{/}.',
+  '',
+].join('\n');
+const ANSWER = [
+  '::lamina {resposta}',
+  '  Letra A',
+  '  A **longarina** leva a {cor:destaque-2}carga{/} aos pilares.',
+  '',
+].join('\n');
+/** The house reads its sign-off from `fecho`, the engineering frame from its slide's lines. */
+const SIGN_OFF: Record<Name, { readonly header: string; readonly body: string }> = {
+  'questao-estrategica': {
+    header: 'fecho: |\n  {cor:destaque}Valeu{/} sempre\n  Até a **próxima** vez.\n',
+    body: '::lamina {fecho}\n',
+  },
+  'questao-engenharia': { header: '', body: '::lamina {fecho}\n  {cor:destaque}Valeu{/} sempre\n' },
+};
+const TITLE = 'titulo: Questão **de** {cor:destaque}fixação{/}\n';
+
+async function compiled(
+  name: Name,
+  header = '',
+  options: Pick<CompileTemplateOptions, 'values'> = {},
+): Promise<{ readonly slides: Frame[]; readonly diagnostics: readonly Diagnostic[] }> {
+  const result = await compileTemplate({
+    brief: [
+      `---\ntemplate: ${name}\nformats: [grid]\n${TITLE}${SIGN_OFF[name].header}${header}---`,
+      COVER,
+      STATEMENT,
+      ANSWER,
+      SIGN_OFF[name].body,
+    ].join('\n'),
+    template: TEMPLATES[name],
+    formats,
+    ...options,
+  });
+  if (!result.ok) throw new Error(result.error.map((item) => item.message).join('\n'));
+  return {
+    slides: result.value.scene.artworks.flatMap((artwork) => artwork.frames),
+    diagnostics: result.diagnostics ?? [],
+  };
+}
+
+function nodes(node: Frame | SceneNode): SceneNode[] {
+  const children = 'children' in node ? node.children : [];
+  return [
+    ...('kind' in node && node.kind !== undefined ? [node as SceneNode] : []),
+    ...children.flatMap(nodes),
+  ];
+}
+
+function hexOf(paint: unknown): string {
+  const { r, g, b } = (paint as { color: { r: number; g: number; b: number } }).color;
+  return `#${[r, g, b].map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The colour and weight of the run holding `words`, in the text called `name` on `slide`. */
+function runOf(slide: Frame | undefined, name: string, words: string) {
+  const text = (slide === undefined ? [] : nodes(slide)).find(
+    (node): node is TextNode => node.kind === 'text' && node.name === name,
+  );
+  const piece = (text?.runs ?? []).find(
+    (item) => item.kind === 'text' && item.text.trim() === words,
+  );
+  return piece?.kind === 'text' ? { color: hexOf(piece.color), weight: piece.weight } : undefined;
+}
+
+/** Every place a highlight is written in the briefs above: slide, text, words. */
+const PAPER = [
+  [1, 'enunciado', 'viga', 'destaque'],
+  [1, 'enunciado', 'carga', 'destaque'],
+  [1, 'enunciado', 'peso', 'destaque-2'],
+  [1, 'enunciado', 'vento', 'destaque-3'],
+  [1, 'alternativa-1', 'longarina', 'destaque'],
+  [1, 'alternativa-2', 'transversina', 'destaque'],
+  [2, 'explicacao', 'longarina', 'destaque'],
+  [2, 'explicacao', 'carga', 'destaque-2'],
+] as const;
+
+/** The cover's and the sign-off's highlights, each beside a plain word of the same text. */
+const ELSEWHERE = [
+  [0, 'titulo', 'fixação', 'Questão'],
+  [0, 'titulo', 'de', 'Questão'],
+  [0, 'prova', 'PROVA', 'Vale'],
+  [0, 'prova', '2026', 'Vale'],
+  [3, 'fecho-titulo', 'Valeu', 'sempre'],
+] as const;
+
+const SET = { destaque: '#e30613', 'destaque-2': '#1a7f37', 'destaque-3': '#8250df' } as const;
+
+const values = (set: Readonly<Record<string, string>>) =>
+  Object.fromEntries(Object.entries(set).map(([key, value]) => [key, { value }]));
+
+describe.each(Object.keys(TEMPLATES) as Name[])('%s: the destaque colours (TYTO-896)', (name) => {
+  it('paints nothing at the defaults: every highlight on paper in its words’ own colour', async () => {
+    const { slides } = await compiled(name);
+    for (const [slide, text, words] of PAPER) {
+      expect(runOf(slides[slide], text, words), `${text} ${words}`).toEqual({
+        color: DESTAQUE_DEFAULT,
+        weight: BOLD,
+      });
+    }
+  });
+
+  it('paints a set destaque, destaque-2 and destaque-3 in the statement, the options and the answer', async () => {
+    const { slides } = await compiled(name, '', { values: values(SET) });
+    for (const [slide, text, words, value] of PAPER) {
+      expect(runOf(slides[slide], text, words), `${text} ${words}`).toEqual({
+        color: SET[value],
+        weight: BOLD,
+      });
+    }
+  });
+
+  it('takes destaque from the brief’s frontmatter, and an unset destaque-2 follows it', async () => {
+    const { slides } = await compiled(name, "destaque: '#e30613'\n");
+    expect(runOf(slides[1], 'enunciado', 'viga')?.color).toBe('#e30613');
+    // A `{cor:…}` name is drawn like `**…**` (the family's `like: 'bold'`), so a name left at
+    // its default takes `destaque`'s colour, as in voce-conhece.
+    expect(runOf(slides[1], 'enunciado', 'peso')?.color).toBe('#e30613');
+  });
+
+  it('keeps the cover’s and the sign-off’s words in their own colour, with every destaque set', async () => {
+    const { slides } = await compiled(name, '', { values: values(SET) });
+    for (const [slide, text, words, plain] of ELSEWHERE) {
+      expect(runOf(slides[slide], text, words)?.color, `${text} ${words}`).toBe(
+        runOf(slides[slide], text, plain)?.color,
+      );
+    }
+  });
+
+  it('draws a brief’s free colour name, and never takes a template name over', async () => {
+    const { slides, diagnostics } = await compiled(
+      name,
+      "colors:\n  marca: '#123abc'\n  destaque: '#abcdef'\n  azul: '#abcdef'\n",
+    );
+    const brief = await compileTemplate({
+      brief: [
+        `---\ntemplate: ${name}\nformats: [grid]\ncolors:\n  marca: '#123abc'\n---`,
+        '::lamina',
+        '  A {cor:marca}marca{/}, o {cor:destaque}destaque{/}, o {cor:azul}azul{/} e o {cor:roxo}roxo{/}.',
+        '  A) Uma.',
+        '',
+      ].join('\n'),
+      template: TEMPLATES[name],
+      formats,
+    });
+    if (!brief.ok) throw new Error(brief.error.map((item) => item.message).join('\n'));
+    const [statement] = brief.value.scene.artworks.flatMap((artwork) => artwork.frames);
+
+    expect(runOf(statement, 'enunciado', 'marca')).toEqual({ color: '#123abc', weight: BOLD });
+    expect(runOf(statement, 'enunciado', 'destaque')?.color).toBe(DESTAQUE_DEFAULT);
+    // The brief's `destaque` and `azul` change nothing: the template's names win (ADR 0233).
+    expect(runOf(slides[1], 'enunciado', 'carga')?.color).toBe(DESTAQUE_DEFAULT);
+    // No `{cor:destaque…}` is unknown, on paper or on the cover; the control, a name nobody
+    // defines, is reported once.
+    const unknown = (found: readonly Diagnostic[] | undefined) =>
+      (found ?? []).filter((item) => item.code === 'W_TEMPLATE_MARK_UNKNOWN');
+    expect(unknown(diagnostics)).toEqual([]);
+    expect(unknown(brief.diagnostics).map((item) => item.message)).toEqual([
+      expect.stringContaining('roxo'),
+    ]);
+  });
+});

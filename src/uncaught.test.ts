@@ -110,7 +110,7 @@ function find(slide: Frame | undefined, name: string): SceneNode {
   return found;
 }
 
-function text(slide: Frame | undefined, name: string): TextNode {
+function textNamed(slide: Frame | undefined, name: string): TextNode {
   const found = find(slide, name);
   if (found.kind !== 'text') throw new Error(`${name} is no text`);
   return found;
@@ -188,7 +188,7 @@ describe('what the perturbation phase found uncaught (TYTO-896)', () => {
     it('sets an exam too tall for the cover at its floor, and reports it once', async () => {
       const found = await compiled('questao-estrategica', examOf(Array(20).fill('X')));
 
-      expect(sizeOf(text(found.slides[0], 'prova'))).toBe(NUMBER_DEFAULTS['exam-floor']);
+      expect(sizeOf(textNamed(found.slides[0], 'prova'))).toBe(NUMBER_DEFAULTS['exam-floor']);
       expect(overflows(found)).toHaveLength(1);
     });
 
@@ -197,7 +197,7 @@ describe('what the perturbation phase found uncaught (TYTO-896)', () => {
       const lines = ['FGV – 2026', 'TCU', 'Auditor', 'Federal', 'Controle'];
       const size = async (header: string) =>
         sizeOf(
-          text(
+          textNamed(
             (await compiled('questao-estrategica', examOf(lines), { header })).slides[0],
             'prova',
           ),
@@ -212,7 +212,7 @@ describe('what the perturbation phase found uncaught (TYTO-896)', () => {
     it('cuts the spaces around an exam line’s words, inside a mark too', async () => {
       const { slides } = await compiled('questao-estrategica', examOf(['{cor:azul} PROVA {/}']));
 
-      expect(words(text(slides[0], 'prova'))).toBe('PROVA');
+      expect(words(textNamed(slides[0], 'prova'))).toBe('PROVA');
     });
 
     // P24: the sizes start from the ceiling itself, not the whole pixel under it.
@@ -221,7 +221,7 @@ describe('what the perturbation phase found uncaught (TYTO-896)', () => {
         values: { 'exam-ceiling': { value: 100.5 } },
       });
 
-      expect(sizeOf(text(slides[0], 'prova'))).toBe(100);
+      expect(sizeOf(textNamed(slides[0], 'prova'))).toBe(100);
     });
 
     // P25: the size that keeps every written line on one line is never preferred.
@@ -233,7 +233,7 @@ describe('what the perturbation phase found uncaught (TYTO-896)', () => {
           measured: true,
         },
       );
-      const exam = text(slides[0], 'prova');
+      const exam = textNamed(slides[0], 'prova');
 
       expect(lineCount(exam)).toBe(1);
       expect(sizeOf(exam)).toBeLessThan(NUMBER_DEFAULTS['exam-ceiling']);
@@ -247,7 +247,7 @@ describe('what the perturbation phase found uncaught (TYTO-896)', () => {
         values: { 'statement-ceiling': { value: 47.5 } },
       });
 
-      expect(sizeOf(text(slides[0], 'enunciado'))).toBe(47);
+      expect(sizeOf(textNamed(slides[0], 'enunciado'))).toBe(47);
     });
 
     // P36: the configured gap floor ignored.
@@ -255,7 +255,10 @@ describe('what the perturbation phase found uncaught (TYTO-896)', () => {
       const long = `::lamina\n  ${'Uma frase longa do enunciado. '.repeat(14)}\n  A) Uma.\n  B) Outra.\n`;
       const size = async (values: SuppliedValues) =>
         sizeOf(
-          text((await compiled('questao-estrategica', long, { values })).slides[0], 'enunciado'),
+          textNamed(
+            (await compiled('questao-estrategica', long, { values })).slides[0],
+            'enunciado',
+          ),
         );
 
       expect(await size({ 'gap-floor': { value: 3 } })).toBeLessThan(await size({}));
@@ -269,8 +272,8 @@ describe('what the perturbation phase found uncaught (TYTO-896)', () => {
         { measured: true },
       );
       const slide = slides[0];
-      const label = text(slide, 'rotulo');
-      const statement = text(slide, 'enunciado');
+      const label = textNamed(slide, 'rotulo');
+      const statement = textNamed(slide, 'enunciado');
       const capTopOf = (node: TextNode) =>
         node.transform.y + sizeOf(node) * ((node.lineHeight - 1) / 2 + (0.75 - CAP_HEIGHT));
       const baselineOf = (node: TextNode) =>
@@ -352,7 +355,7 @@ describe('what the perturbation phase found uncaught (TYTO-896)', () => {
         '::lamina {capa}\n  FGV\n\n::lamina {fecho}\n  {cor:azul} Valeu {/}\n',
       );
 
-      expect(words(text(slides[1], 'fecho-titulo'))).toBe('Valeu');
+      expect(words(textNamed(slides[1], 'fecho-titulo'))).toBe('Valeu');
     });
   });
 });

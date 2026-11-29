@@ -26129,7 +26129,22 @@ function nextArrow(box, color2) {
   );
 }
 function runsOptions(context, look) {
-  return highlightsFromValues(context, look.highlights, void 0, FACE_WEIGHTS).options;
+  return unpaintedHighlights(context, look.highlights).options;
+}
+function unpaintedHighlights(context, spec) {
+  const names = Object.keys(context.colors ?? {});
+  const family = spec.marks?.cor;
+  const named = family === void 0 || names.length === 0 ? spec : {
+    ...spec,
+    marks: {
+      ...spec.marks,
+      cor: {
+        ...family,
+        values: { ...Object.fromEntries(names.map((name) => [name, {}])), ...family.values }
+      }
+    }
+  };
+  return highlightsFromValues(context, named, void 0, FACE_WEIGHTS);
 }
 function paintedDestaques(context) {
   const painted = (name) => {
@@ -26183,7 +26198,7 @@ function richRuns(written, style2, options) {
 }
 function richBlock(context, name, written, set2, deep, spec = HIGHLIGHTS) {
   const style2 = { font: FACE2, size: set2.size, weight: set2.weight, color: set2.color };
-  const configured = highlightsFromValues(context, spec, void 0, FACE_WEIGHTS);
+  const configured = unpaintedHighlights(context, spec);
   const highlights2 = deep === void 0 ? configured : configured.with(marksOnDeep(context, deep));
   const weight = highlights2.spec.bold?.weight ?? BOLD3;
   const kept = set2.weight >= weight ? highlights2.with({ bold: { weight: set2.weight } }) : highlights2;

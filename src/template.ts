@@ -83,6 +83,7 @@ import type {
   ColumnStack,
   ColumnTuning,
   HighlightSpec,
+  Highlights,
   Icon,
   RoleSpec,
   TableRow,
@@ -1533,9 +1534,40 @@ type RunStyle = Parameters<typeof runsOf>[1];
 type RunsOptions = NonNullable<Parameters<typeof runsOf>[2]>;
 type Measure = TemplateContext['measure'];
 
-/** How a look's words take `**…**` and `{cor:…}`: its highlights under the configuration's. */
+/**
+ * How the sign-off's paragraph takes `**…**` and `{cor:…}`: its look's highlights under the
+ * configuration's, with no colour the `destaque` names or a brief's `colors:` would paint.
+ */
 function runsOptions(context: TemplateContext, look: Look): RunsOptions {
-  return highlightsFromValues(context, look.highlights, undefined, FACE_WEIGHTS).options;
+  return unpaintedHighlights(context, look.highlights).options;
+}
+
+/**
+ * The highlights of the words no `destaque` colour paints, the cover's and the sign-off's (the
+ * coordinator's call B, 2026-11-29). A brief's own `colors:` names (Tyto ADR 0233) do not paint
+ * there either: each is laid into the `cor` family as the template's own name, drawn as `**…**`
+ * is, in the words' own colour, so `{cor:marca}` is neither painted nor reported unknown. The
+ * kit adds a brief's colour only to a name the template leaves undefined (ADR 0233), so this is
+ * what keeps it off; `.with()` cannot, as it never removes a field. The template's names still
+ * come first.
+ */
+function unpaintedHighlights(context: TemplateContext, spec: HighlightSpec): Highlights {
+  const names = Object.keys(context.colors ?? {});
+  const family = spec.marks?.cor;
+  const named: HighlightSpec =
+    family === undefined || names.length === 0
+      ? spec
+      : {
+          ...spec,
+          marks: {
+            ...spec.marks,
+            cor: {
+              ...family,
+              values: { ...Object.fromEntries(names.map((name) => [name, {}])), ...family.values },
+            },
+          },
+        };
+  return highlightsFromValues(context, named, undefined, FACE_WEIGHTS);
 }
 
 /**
@@ -1664,7 +1696,7 @@ function richBlock(
   spec: HighlightSpec = HIGHLIGHTS,
 ): Block {
   const style = { font: FACE, size: set.size, weight: set.weight, color: set.color };
-  const configured = highlightsFromValues(context, spec, undefined, FACE_WEIGHTS);
+  const configured = unpaintedHighlights(context, spec);
   // On the deep colour the marks take their `deep-mark-cor-*` colours (TYTO-623).
   const highlights = deep === undefined ? configured : configured.with(marksOnDeep(context, deep));
   const weight = highlights.spec.bold?.weight ?? BOLD;

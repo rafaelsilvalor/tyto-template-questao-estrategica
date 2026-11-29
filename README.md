@@ -44,7 +44,8 @@ their words' colours (the coordinator's call B, after voce-conhece and informati
 default `destaque` paints nothing, so a brief that sets none draws the same art as before, and
 `destaque-2` or `destaque-3` left at it follows `destaque` (a `{cor:…}` name is drawn like `**x**`). A brief may
 also name its own colours (Tyto ADR 0233, template-kit 0.29): `colors: { marca: '#e30613' }`
-and `{cor:marca}x{/}`, Bold in that colour wherever `{cor:…}` is read. The template's names win:
+and `{cor:marca}x{/}`, Bold in that colour. Brief colours, like `destaque`, paint only on paper
+slots: on the cover and the sign-off the name is drawn as `**x**` is, unreported. The template's names win:
 `colors: { azul: … }` or `colors: { destaque: … }` changes nothing.
 
 Since TYTO-618 they reach every text: the cover's title (`titulo`, also in the frontmatter),

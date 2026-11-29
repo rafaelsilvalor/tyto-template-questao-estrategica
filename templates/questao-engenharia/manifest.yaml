@@ -94,7 +94,9 @@ values:
   # statement, the options and the answer; on the cover and the sign-off the words keep their own
   # colour (the coordinator's call B). Each defaults to `body-ink`: `destaque` left there paints
   # nothing, and `destaque-2` or `destaque-3` left there follows `destaque`, so set the one you
-  # use. A brief's `colors:` cannot take these names over (Tyto ADR 0233).
+  # use. A brief's `colors:` cannot take these names over (Tyto ADR 0233), and brief colours,
+  # like destaque, paint only on paper slots: on the cover and the sign-off a brief's name is
+  # drawn as `**…**` is.
   destaque: { type: color, default: '#4d4d4d' }
   destaque-2: { type: color, default: '#4d4d4d' }
   destaque-3: { type: color, default: '#4d4d4d' }

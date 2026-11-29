@@ -51,7 +51,8 @@ Tyto warns.
 `{cor:destaque-2}word{/}` and `{cor:destaque-3}word{/}` theirs, in the statement, the options
 and the explanation only; the cover and the sign-off keep their words' colours. Left unset,
 `destaque` paints nothing, as before, and `destaque-2`, `destaque-3` follow `destaque`. For any other colour, name it in the brief:
-`colors: { marca: '#e30613' }` and `{cor:marca}word{/}`. Pick a name the template does not use:
+`colors: { marca: '#e30613' }` and `{cor:marca}word{/}`, painted, like `destaque`, only in the
+statement, the options and the explanation. Pick a name the template does not use:
 `azul`, `vermelho`, `verde`, `ocre` and the `destaque` names stay the template's, whatever
 `colors:` says.
 

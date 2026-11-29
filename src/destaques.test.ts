@@ -62,14 +62,18 @@ async function compiled(
   name: Name,
   header = '',
   options: Pick<CompileTemplateOptions, 'values'> = {},
+  /** The name the cover's and the sign-off's `{cor:…}` take, `destaque` as written above. */
+  elsewhere = 'destaque',
 ): Promise<{ readonly slides: Frame[]; readonly diagnostics: readonly Diagnostic[] }> {
+  const renamed = (text: string) => text.replaceAll('{cor:destaque}', `{cor:${elsewhere}}`);
+  const header0 = `${renamed(TITLE)}${renamed(SIGN_OFF[name].header)}${header}`;
   const result = await compileTemplate({
     brief: [
-      `---\ntemplate: ${name}\nformats: [grid]\n${TITLE}${SIGN_OFF[name].header}${header}---`,
-      COVER,
+      `---\ntemplate: ${name}\nformats: [grid]\n${header0}---`,
+      renamed(COVER),
       STATEMENT,
       ANSWER,
-      SIGN_OFF[name].body,
+      renamed(SIGN_OFF[name].body),
     ].join('\n'),
     template: TEMPLATES[name],
     formats,
@@ -168,6 +172,31 @@ describe.each(Object.keys(TEMPLATES) as Name[])('%s: the destaque colours (TYTO-
         runOf(slides[slide], text, plain)?.color,
       );
     }
+  });
+
+  it('keeps a brief’s colour off the cover and the sign-off, as destaque, unreported', async () => {
+    const { slides, diagnostics } = await compiled(
+      name,
+      "colors:\n  marca: '#123abc'\n",
+      {},
+      'marca',
+    );
+    for (const [slide, text, words, plain] of ELSEWHERE) {
+      expect(runOf(slides[slide], text, words)?.color, `${text} ${words}`).toBe(
+        runOf(slides[slide], text, plain)?.color,
+      );
+    }
+    expect(diagnostics.filter((item) => item.code === 'W_TEMPLATE_MARK_UNKNOWN')).toEqual([]);
+  });
+
+  it('reports a name nobody defines once per slide, on the cover and the sign-off too', async () => {
+    const { diagnostics } = await compiled(name, '', {}, 'roxo');
+    // The cover writes it in the title and in the exam's lines, laid at many sizes.
+    expect(
+      diagnostics
+        .filter((item) => item.code === 'W_TEMPLATE_MARK_UNKNOWN')
+        .map((item) => /lamina-\d+/.exec(item.message)?.[0]),
+    ).toEqual(['lamina-1', 'lamina-4']);
   });
 
   it('draws a brief’s free colour name, and never takes a template name over', async () => {

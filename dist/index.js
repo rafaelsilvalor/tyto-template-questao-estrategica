@@ -25558,6 +25558,8 @@ var STATEMENT = {
    * label, so the slide's middle is centred between the logo and the footer.
    */
   gaps: { edge: 70, foot: 70, labelToBody: 60, bodyToOptions: 71, picture: FRAME_GAP },
+  /** The maintainer asked for more room between the statement and its options (2026-12-02). */
+  optionsLead: 26,
   frameX: FRAME_X
 };
 var OPTION = /^\s*([A-Za-z]{1,3}\))\s*(.*)$/;
@@ -25638,26 +25640,27 @@ function statement(context, ink, pageFoot, shared) {
       } else {
         const first = optionCount;
         optionCount += segment.options.length;
-        add(
-          "options",
-          optionsPiece(
-            context,
-            segment.options,
-            first,
-            optionSize,
-            tuning,
-            extras,
-            ink,
-            look,
-            bodyRunsOptions(context, shared)
-          )
+        const piece = optionsPiece(
+          context,
+          segment.options,
+          first,
+          optionSize,
+          tuning,
+          extras,
+          ink,
+          look,
+          bodyRunsOptions(context, shared)
         );
+        add("options", above === "body" ? led(piece, look.optionsLead * scale) : piece);
       }
     }
     weights.push(look.gaps.foot);
     return { pieces, weights, ...text2 === void 0 ? {} : { text: text2 }, extras };
   };
   return fitColumn(context, "statement", stackAt, pageFoot - shared.room.fromFoot, shared);
+}
+function led(piece, lead) {
+  return { height: piece.height + lead, place: (top) => piece.place(top + lead) };
 }
 function optionsPiece(context, options, first, optionSize, tuning, extras, ink, look, marked) {
   const scale = optionSize / look.optionSize;
@@ -26243,7 +26246,7 @@ var NUMBER_DEFAULTS2 = {
   "exam-floor": 56,
   "exam-ceiling": 76,
   "statement-floor": 28,
-  "statement-ceiling": 40,
+  "statement-ceiling": NUMBER_DEFAULTS["statement-ceiling"],
   "explanation-floor": 32,
   "explanation-ceiling": 56,
   "gap-floor": NUMBER_DEFAULTS["gap-floor"],
@@ -26259,30 +26262,17 @@ var LOOK = {
   highlights: HIGHLIGHTS,
   frameInk: "title-ink",
   frameFill: "paper",
+  /**
+   * The house's statement slide, label, sizes, weights, gaps and flags, in this template's
+   * colours and frame (the maintainer, 2026-12-02): the label in this `title-ink`, the
+   * options' letters in `letter-ink`, between the "+" at the top and the arrow.
+   */
   statement: {
-    x: 125,
-    bodySize: 40,
-    bodyWeight: MEDIUM,
-    bodyInk: "body-ink",
-    bodyLineHeight: 1.5,
-    bodyWidth: 760,
-    optionX: 125,
-    optionTextX: 162,
-    optionSize: 32,
-    optionLineHeight: 1.5,
-    optionWidth: 726,
-    optionPitch: 78,
-    optionWeight: LIGHT,
-    letterWeight: MEDIUM,
+    ...STATEMENT,
     letterInk: "letter-ink",
-    gaps: {
-      edge: gap(207),
-      foot: gap(276.2),
-      labelToBody: gap(60),
-      bodyToOptions: gap(61.6),
-      picture: gap(FRAME_GAP)
-    },
-    frameX: 117
+    // The foot keeps this frame's: the "+" at the bottom left stands in the words' rows, and
+    // the house's centred foot set the last option beside it (measured, 2026-12-02).
+    gaps: { ...STATEMENT.gaps, foot: gap(276.2) }
   },
   answer: {
     x: 75,

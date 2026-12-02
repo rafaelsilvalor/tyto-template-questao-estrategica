@@ -10,7 +10,7 @@
  * | slide     | drawn                                                                     |
  * | --------- | ------------------------------------------------------------------------- |
  * | cover     | the title over a rule, the exam's lines, the "Confira" button, two "+"    |
- * | statement | no heading, no logo, no number: the words, two "+", the arrow             |
+ * | statement | the house's "Enunciado:", words and options; no logo or number, two "+"   |
  * | answer    | "Gabarito", the answer over a rule, the explanation, two "+", the arrow   |
  * | sign-off  | the deep colour, its title and four rows of icon and words                |
  *
@@ -50,6 +50,7 @@ import {
   REGULAR,
   ROLES,
   SLIDE_WIDTH,
+  STATEMENT,
   answer,
   atCapitals,
   coverPicture,
@@ -127,7 +128,7 @@ export const NUMBER_DEFAULTS = {
   'exam-floor': 56,
   'exam-ceiling': 76,
   'statement-floor': 28,
-  'statement-ceiling': 40,
+  'statement-ceiling': HOUSE_NUMBERS['statement-ceiling'],
   'explanation-floor': 32,
   'explanation-ceiling': 56,
   'gap-floor': HOUSE_NUMBERS['gap-floor'],
@@ -160,30 +161,17 @@ export const LOOK: Look = {
   highlights: HIGHLIGHTS,
   frameInk: 'title-ink',
   frameFill: 'paper',
+  /**
+   * The house's statement slide, label, sizes, weights, gaps and flags, in this template's
+   * colours and frame (the maintainer, 2026-12-02): the label in this `title-ink`, the
+   * options' letters in `letter-ink`, between the "+" at the top and the arrow.
+   */
   statement: {
-    x: 125,
-    bodySize: 40,
-    bodyWeight: MEDIUM,
-    bodyInk: 'body-ink',
-    bodyLineHeight: 1.5,
-    bodyWidth: 760,
-    optionX: 125,
-    optionTextX: 162,
-    optionSize: 32,
-    optionLineHeight: 1.5,
-    optionWidth: 726,
-    optionPitch: 78,
-    optionWeight: LIGHT,
-    letterWeight: MEDIUM,
+    ...STATEMENT,
     letterInk: 'letter-ink',
-    gaps: {
-      edge: gap(207),
-      foot: gap(276.2),
-      labelToBody: gap(60),
-      bodyToOptions: gap(61.6),
-      picture: gap(FRAME_GAP),
-    },
-    frameX: 117,
+    // The foot keeps this frame's: the "+" at the bottom left stands in the words' rows, and
+    // the house's centred foot set the last option beside it (measured, 2026-12-02).
+    gaps: { ...STATEMENT.gaps, foot: gap(276.2) },
   },
   answer: {
     x: 75,

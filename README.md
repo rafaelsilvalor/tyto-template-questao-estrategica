@@ -17,9 +17,11 @@ The plugin draws two templates from the same code:
 - **`questao-estrategica`**, the house's frame: "Enunciado:" over the statement, "Resposta /
   Letra B", a slide number and a like bar.
 - **`questao-engenharia`** (TYTO-608), the engineering vertical's frame: a "Confira" button
-  and two "+" on the cover, no heading, logo or number on the middle slides, "Gabarito" with
-  a rule under the answer, the signature at every slide's foot, and a sign-off of four icon
-  rows. Its statement and options are set Medium 40 and 32 px, its explanation Light 56 px.
+  and two "+" on the cover, no logo or number on the middle slides, "Gabarito" with a rule
+  under the answer, the signature at every slide's foot, and a sign-off of four icon rows. Its
+  statement slide is `questao-estrategica`'s ("Enunciado:", the same sizes, weights, gaps and
+  flags) in the engineering colours, with the engineering frame's room at the foot, where the
+  "+" stands (TYTO-926); its explanation is set Light 56 px.
 
 Both read the same brief: change its `template:` line and nothing else. The statement, the
 options, the answer, the explanation and the pictures are shared code (`src/template.ts`),
@@ -269,7 +271,9 @@ reference's gaps, in proportion (Tyto ADR 0167, `spaceByWeight`): 70, 60 and 71 
 statement (logo to label, label to statement, statement to options), 102 and 165 on the answer
 (logo to label, answer to explanation), and under the last block the same gap as over the first,
 so the middle is centred. The words are set at the largest size that keeps every gap at least
-`gap-floor` (1) times the reference's; a short text leaves them wider, all in proportion. A
+`gap-floor` (1) times the reference's; a short text leaves them wider, all in proportion. The
+options then stand a fixed lead further down, outside the proportion so a short statement does
+not push them away: 26 px at a 40 px statement, scaled with it, on both templates. A
 paragraph that would end on a line of one word is set again (`settle`, Tyto kit 0.8): first the
 line above breaks one word earlier, at the same size; then letter spacing within
 `orphan-tracking` (0.01 em); then a size up to `orphan-shrink` (8%) smaller. An option, whose

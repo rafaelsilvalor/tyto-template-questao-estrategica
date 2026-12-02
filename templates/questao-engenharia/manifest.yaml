@@ -1,7 +1,7 @@
 name: questao-engenharia
-version: 0.3.0
+version: 0.4.0
 brand: engenharia
-description: questao-estrategica's exam question in the engineering frame — a cover with a "Confira" button, the statement and the answer with no heading or number, and a sign-off of icons — from the same brief.
+description: questao-estrategica's exam question in the engineering frame — a cover with a "Confira" button, the house's "Enunciado:" statement slide in the engineering colours, the answer with no number, and a sign-off of icons — from the same brief.
 # Every face the slides set is declared, so the plugin's process can measure them (Tyto ADR 0048).
 # CircularXX is licensed: it crosses only under the manifest's `font:CircularXX`, approved at
 # install. `tests/faces.test.ts` holds this list equal to the faces the examples draw.
@@ -112,7 +112,7 @@ values:
   exam-floor: { type: length, default: 56, min: 32, max: 112 }
   exam-ceiling: { type: length, default: 76, min: 56, max: 160 }
   statement-floor: { type: length, default: 28, min: 20, max: 48 }
-  statement-ceiling: { type: length, default: 40, min: 28, max: 72 }
+  statement-ceiling: { type: length, default: 48, min: 28, max: 72 }
   explanation-floor: { type: length, default: 32, min: 24, max: 76 }
   explanation-ceiling: { type: length, default: 56, min: 40, max: 112 }
   # The middle slides' gaps keep the reference's proportions (Tyto ADR 0167); the words are set

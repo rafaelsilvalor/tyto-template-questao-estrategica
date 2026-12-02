@@ -2,7 +2,8 @@
 
 `questao-engenharia` is the same commented exam question as `questao-estrategica`, from the same
 brief shape, in another frame: a **cover** with the title, the exam's lines and a "Confira"
-button; the **statement** with no label, with its options; the **answer** ("Gabarito" and the
+button; the **statement** under "Enunciado:", with its options, as `questao-estrategica` draws
+it in the engineering colours; the **answer** ("Gabarito" and the
 answer in large type over a rule, the explanation below); and a dark **sign-off** with four
 fixed rows of icons.
 
@@ -67,8 +68,8 @@ it appears**; indented lines under it continue the slide. Only the statement and
 pictures. `::imagem {sem-quadro} ./file.png` draws one with no frame, as wide as the text; the
 mark comes **before** the file, and written after it, it is ignored without a warning.
 
-There is no slide number and no "statement" label; the signature and the arrows are drawn by
-themselves.
+There is no slide number; "Enunciado:" over the statement (none on a `{continua}` slide), the
+signature and the arrows are drawn by themselves.
 
 ## How to split into slides
 

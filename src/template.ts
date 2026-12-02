@@ -573,12 +573,23 @@ export interface StatementLook {
     readonly bodyToOptions: number;
     readonly picture: number;
   };
+  /**
+   * Pixels at the reference's 40 px, scaled with the statement, added to the gap from the
+   * statement's words to the options on top of that gap's share by weight. A weight alone
+   * cannot open that gap: a weight large enough to hold the options off a long statement also
+   * takes most of a short statement's spare room and leaves the options adrift (measured,
+   * 2026-12-02). A fixed lead grows the gap by the same amount at any length.
+   */
+  readonly optionsLead: number;
   /** Where a picture's frame stands. */
   readonly frameX: number;
 }
 
-/** The statement slide's numbers, the reference's. */
-const STATEMENT = {
+/**
+ * The statement slide's numbers, the reference's. questao-engenharia sets its statement with
+ * these too, in its own colours (the maintainer, 2026-12-02).
+ */
+export const STATEMENT = {
   x: 131,
   label: { words: STATEMENT_LABEL, size: 45.83, weight: BLACK, ink: 'title-ink' },
   bodySize: 40,
@@ -605,6 +616,8 @@ const STATEMENT = {
    * label, so the slide's middle is centred between the logo and the footer.
    */
   gaps: { edge: 70, foot: 70, labelToBody: 60, bodyToOptions: 71, picture: FRAME_GAP },
+  /** The maintainer asked for more room between the statement and its options (2026-12-02). */
+  optionsLead: 26,
   frameX: FRAME_X,
 } as const;
 
@@ -729,20 +742,18 @@ export function statement(
       } else {
         const first = optionCount;
         optionCount += segment.options.length;
-        add(
-          'options',
-          optionsPiece(
-            context,
-            segment.options,
-            first,
-            optionSize,
-            tuning,
-            extras,
-            ink,
-            look,
-            bodyRunsOptions(context, shared),
-          ),
+        const piece = optionsPiece(
+          context,
+          segment.options,
+          first,
+          optionSize,
+          tuning,
+          extras,
+          ink,
+          look,
+          bodyRunsOptions(context, shared),
         );
+        add('options', above === 'body' ? led(piece, look.optionsLead * scale) : piece);
       }
     }
     weights.push(look.gaps.foot);
@@ -750,6 +761,11 @@ export function statement(
   };
 
   return fitColumn(context, 'statement', stackAt, pageFoot - shared.room.fromFoot, shared);
+}
+
+/** A piece standing `lead` px lower in a block that much taller: room the weights never share. */
+function led(piece: ColumnPiece, lead: number): ColumnPiece {
+  return { height: piece.height + lead, place: (top) => piece.place(top + lead) };
 }
 
 /**

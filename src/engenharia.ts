@@ -183,6 +183,8 @@ export const LOOK: Look = {
       bodyToOptions: gap(61.6),
       picture: gap(FRAME_GAP),
     },
+    /** The maintainer asked for more room between the statement and its options (2026-12-02). */
+    optionsLead: 50,
     frameX: 117,
   },
   answer: {

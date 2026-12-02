@@ -188,15 +188,31 @@ describe('the statement slide’s rhythm', () => {
     '  D) O mapa das salas de aula.\n' +
     '  E) O registro de visitas ao Sistema Municipal de Bibliotecas.\n';
 
-  it('keeps the reference’s gaps in proportion: 70, 60 and 71', async () => {
+  it('keeps the reference’s gaps in proportion: 70, 60 and 71, the options 26 px further down', async () => {
     const frame = await slide(brief);
     const over = capTop(textNode(frame, 'rotulo')) - ROOM.top;
     const labelToBody = capTop(textNode(frame, 'enunciado')) - baseline(textNode(frame, 'rotulo'));
-    const bodyToOptions =
-      capTop(textNode(frame, 'alternativa-1')) - baseline(textNode(frame, 'enunciado'));
+    const statement = textNode(frame, 'enunciado');
+    const bodyToOptions = capTop(textNode(frame, 'alternativa-1')) - baseline(statement);
+    // The lead is the reference's 26 px at its 40 px statement, scaled with the statement.
+    const lead = 26 * (sizeOf(statement) / 40);
 
     expect(labelToBody / over).toBeCloseTo(60 / 70, 6);
-    expect(bodyToOptions / over).toBeCloseTo(71 / 70, 6);
+    expect((bodyToOptions - lead) / over).toBeCloseTo(71 / 70, 6);
+  });
+
+  it('adds the same lead over options after a long statement as after a short one', async () => {
+    const leadOf = async (slides: string): Promise<number> => {
+      const frame = await slide(slides);
+      const over = capTop(textNode(frame, 'rotulo')) - ROOM.top;
+      const statement = textNode(frame, 'enunciado');
+      const bodyToOptions = capTop(textNode(frame, 'alternativa-1')) - baseline(statement);
+      return (bodyToOptions - (71 / 70) * over) / (sizeOf(statement) / 40);
+    };
+    const short = '::lamina\n  Qual é a capital fictícia?\n  A) Vale Alto.\n  B) Vale Baixo.\n';
+
+    expect(await leadOf(short)).toBeCloseTo(26, 6);
+    expect(await leadOf(brief)).toBeCloseTo(26, 6);
   });
 
   it('centres the label, the statement and the options between the logo and the footer', async () => {

@@ -25558,6 +25558,8 @@ var STATEMENT = {
    * label, so the slide's middle is centred between the logo and the footer.
    */
   gaps: { edge: 70, foot: 70, labelToBody: 60, bodyToOptions: 71, picture: FRAME_GAP },
+  /** The maintainer asked for more room between the statement and its options (2026-12-02). */
+  optionsLead: 26,
   frameX: FRAME_X
 };
 var OPTION = /^\s*([A-Za-z]{1,3}\))\s*(.*)$/;
@@ -25638,26 +25640,27 @@ function statement(context, ink, pageFoot, shared) {
       } else {
         const first = optionCount;
         optionCount += segment.options.length;
-        add(
-          "options",
-          optionsPiece(
-            context,
-            segment.options,
-            first,
-            optionSize,
-            tuning,
-            extras,
-            ink,
-            look,
-            bodyRunsOptions(context, shared)
-          )
+        const piece = optionsPiece(
+          context,
+          segment.options,
+          first,
+          optionSize,
+          tuning,
+          extras,
+          ink,
+          look,
+          bodyRunsOptions(context, shared)
         );
+        add("options", above === "body" ? led(piece, look.optionsLead * scale) : piece);
       }
     }
     weights.push(look.gaps.foot);
     return { pieces, weights, ...text2 === void 0 ? {} : { text: text2 }, extras };
   };
   return fitColumn(context, "statement", stackAt, pageFoot - shared.room.fromFoot, shared);
+}
+function led(piece, lead) {
+  return { height: piece.height + lead, place: (top) => piece.place(top + lead) };
 }
 function optionsPiece(context, options, first, optionSize, tuning, extras, ink, look, marked) {
   const scale = optionSize / look.optionSize;
@@ -26282,6 +26285,8 @@ var LOOK = {
       bodyToOptions: gap(61.6),
       picture: gap(FRAME_GAP)
     },
+    /** The maintainer asked for more room between the statement and its options (2026-12-02). */
+    optionsLead: 50,
     frameX: 117
   },
   answer: {

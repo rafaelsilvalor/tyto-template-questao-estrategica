@@ -89,14 +89,27 @@ describe('questao-engenharia', () => {
     }
   });
 
-  it('draws no logo and no heading on the statement, its letters in their own ink', async () => {
+  it('draws the house’s statement in its own colours: "Enunciado:", Light words, no logo', async () => {
     const [, statement] = await slides();
 
-    expect(names(statement!)).not.toContain('rotulo');
+    // The maintainer, 2026-12-02: the statement slide is questao-estrategica's, in this
+    // template's colours and frame.
+    expect(runsOf(textNamed(statement!, 'rotulo'))).toEqual([
+      { text: 'Enunciado:', color: COLOR_DEFAULTS['title-ink'], weight: 900 },
+    ]);
+    expect(runsOf(textNamed(statement!, 'enunciado'))[0]?.weight).toBe(300);
+    expect(runsOf(textNamed(statement!, 'alternativa-1'))[0]?.weight).toBe(300);
     expect(names(statement!)).not.toContain('logo');
     expect(runsOf(textNamed(statement!, 'letra-1'))[0]?.color).toEqual(
       COLOR_DEFAULTS['letter-ink'],
     );
+  });
+
+  it('draws no heading on a statement that goes on from the slide before', async () => {
+    const [statement] = await slides('::lamina {continua}\n  O enunciado segue.\n  a) Sim.\n');
+
+    expect(names(statement!)).toContain('enunciado');
+    expect(names(statement!)).not.toContain('rotulo');
   });
 
   it('sets **x** in Bold and {cor:…} in Bold and its colour', async () => {

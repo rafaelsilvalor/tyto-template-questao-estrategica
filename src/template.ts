@@ -585,8 +585,11 @@ export interface StatementLook {
   readonly frameX: number;
 }
 
-/** The statement slide's numbers, the reference's. */
-const STATEMENT = {
+/**
+ * The statement slide's numbers, the reference's. questao-engenharia sets its statement with
+ * these too, in its own colours (the maintainer, 2026-12-02).
+ */
+export const STATEMENT = {
   x: 131,
   label: { words: STATEMENT_LABEL, size: 45.83, weight: BLACK, ink: 'title-ink' },
   bodySize: 40,
